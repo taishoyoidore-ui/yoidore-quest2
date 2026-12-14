@@ -197,39 +197,31 @@ class QuestApiManager {
 
         const mappedStores = data.map(s => {
           const raw = s.raw_data || {};
-          const seasonsMap = raw.seasons || {};
-          // 指定シーズンの個別企画データ（なければ旧互換で第2回はトップレベルrawを参照）
-          const hasExplicitSeason = seasonsMap[targetSeasonId] !== undefined;
-          const seasonData = seasonsMap[targetSeasonId] || (targetSeasonId === 2 ? raw : null);
+          const seasonsMap = (raw.seasons && typeof raw.seasons === 'object') ? raw.seasons : {};
+          // 指定シーズンの個別企画データを厳密参照（該当シーズンのデータが存在しない場合は一律 null / 未参加）
+          const seasonData = seasonsMap[targetSeasonId] || seasonsMap[String(targetSeasonId)] || null;
 
           const numId = s.id ? s.id.replace(/\D/g, '').padStart(3, '0') : '001';
           const resolvedPhoto = formatMediaUrl(s.photo_url || raw['photo_url'] || raw['photoUrl'] || raw['photo'], 'photo', 'jpg', numId);
 
           // 参加フラグの判定（データがないシーズンは未参加）
-          let isParticipating = false;
-          if (hasExplicitSeason) {
-            isParticipating = Boolean(seasonData?.is_participating);
-          } else if (targetSeasonId === 2) {
-            isParticipating = seasonData ? (seasonData.is_participating !== undefined ? Boolean(seasonData.is_participating) : true) : false;
-          } else {
-            isParticipating = false;
-          }
+          const isParticipating = Boolean(seasonData?.is_participating);
 
           // シーズン企画データの抽出（seasonDataが無い場合は空値）
-          const questTitle = seasonData ? (seasonData.quest_name || seasonData.quest?.title || seasonData['お遊びゲーム名'] || seasonData['クエスト名'] || (seasonData === raw ? s.quest_name : '') || '') : '';
-          const rawQuestPrice = seasonData ? (seasonData.quest_price !== undefined ? seasonData.quest_price : (seasonData.quest?.price || seasonData['お遊びゲーム料金'] || seasonData['お遊びゲーム価格'] || seasonData['クエスト価格'] || seasonData['クエスト料金'] || (seasonData === raw ? s.quest_price : ''))) : '';
+          const questTitle = seasonData ? (seasonData.quest_name || seasonData.quest?.title || seasonData['お遊びゲーム名'] || seasonData['クエスト名'] || '') : '';
+          const rawQuestPrice = seasonData ? (seasonData.quest_price !== undefined ? seasonData.quest_price : (seasonData.quest?.price || seasonData['お遊びゲーム料金'] || seasonData['お遊びゲーム価格'] || seasonData['クエスト価格'] || seasonData['クエスト料金'] || '')) : '';
           const questPrice = (rawQuestPrice !== null && rawQuestPrice !== undefined) ? String(rawQuestPrice).trim() : '';
-          const questCharge = seasonData ? (seasonData.quest_charge || seasonData.quest?.charge || seasonData['お遊びゲームチャージ'] || seasonData['クエストチャージ'] || (seasonData === raw ? s.quest_charge : '') || '') : '';
-          const questContent = seasonData ? (seasonData.quest_content || seasonData.quest?.content || seasonData['お遊びゲーム内容'] || seasonData['クエスト内容'] || (seasonData === raw ? s.quest_content : '') || '') : '';
-          const questNotes = seasonData ? (seasonData.quest_notes || seasonData.quest?.notes || seasonData['お遊びゲーム備考'] || seasonData['クエスト備考'] || (seasonData === raw ? s.quest_notes : '') || '') : '';
+          const questCharge = seasonData ? (seasonData.quest_charge || seasonData.quest?.charge || seasonData['お遊びゲームチャージ'] || seasonData['クエストチャージ'] || '') : '';
+          const questContent = seasonData ? (seasonData.quest_content || seasonData.quest?.content || seasonData['お遊びゲーム内容'] || seasonData['クエスト内容'] || '') : '';
+          const questNotes = seasonData ? (seasonData.quest_notes || seasonData.quest?.notes || seasonData['お遊びゲーム備考'] || seasonData['クエスト備考'] || '') : '';
 
-          const setTitle = seasonData ? (seasonData.set_name || seasonData.yoidoreSet?.title || seasonData['酔いどれセット名'] || seasonData['セット名'] || (seasonData === raw ? s.set_name : '') || '') : '';
-          const setContent = seasonData ? (seasonData.set_content || seasonData.yoidoreSet?.content || seasonData['セット内容'] || (seasonData === raw ? s.set_content : '') || '') : '';
-          const rawSetPrice = seasonData ? (seasonData.set_price !== undefined ? seasonData.set_price : (seasonData.yoidoreSet?.price || seasonData['価格'] || (seasonData === raw ? s.set_price : ''))) : '';
+          const setTitle = seasonData ? (seasonData.set_name || seasonData.yoidoreSet?.title || seasonData['酔いどれセット名'] || seasonData['セット名'] || '') : '';
+          const setContent = seasonData ? (seasonData.set_content || seasonData.yoidoreSet?.content || seasonData['セット内容'] || '') : '';
+          const rawSetPrice = seasonData ? (seasonData.set_price !== undefined ? seasonData.set_price : (seasonData.yoidoreSet?.price || seasonData['価格'] || '')) : '';
           const setPrice = (rawSetPrice !== null && rawSetPrice !== undefined) ? String(rawSetPrice).trim() : '';
-          const setCharge = seasonData ? (seasonData.set_charge || seasonData.yoidoreSet?.charge || seasonData['チャージ'] || (seasonData === raw ? s.set_charge : '') || '') : '';
+          const setCharge = seasonData ? (seasonData.set_charge || seasonData.yoidoreSet?.charge || seasonData['チャージ'] || '') : '';
           const setIncludeCharge = Boolean(setCharge === '込' || seasonData?.yoidoreSet?.includeCharge || seasonData?.['チャージ込']);
-          const setNotes = seasonData ? (seasonData.set_notes || seasonData.yoidoreSet?.notes || seasonData['セット備考'] || (seasonData === raw ? s.set_notes : '') || '') : '';
+          const setNotes = seasonData ? (seasonData.set_notes || seasonData.yoidoreSet?.notes || seasonData['セット備考'] || '') : '';
 
           // 提供時間クレンジング（1899年破損文字列の救済 & 翌日跨ぎ自動判定）
           const cleanHours = (rawVal) => {
@@ -249,12 +241,13 @@ class QuestApiManager {
             return val;
           };
 
-          const days = seasonData ? (seasonData.days || seasonData.conditions?.days || seasonData['提供日'] || (seasonData === raw ? s.days : '') || '') : '';
-          const rawHoursVal = seasonData ? (seasonData.hours || seasonData.conditions?.hours || seasonData['提供時間'] || (seasonData === raw ? s.hours : '') || '') : '';
+          const days = seasonData ? (seasonData.days || seasonData.conditions?.days || seasonData['提供日'] || '') : '';
+          const rawHoursVal = seasonData ? (seasonData.hours || seasonData.conditions?.hours || seasonData['提供時間'] || '') : '';
           const hours = cleanHours(rawHoursVal);
-          const timeNotes = seasonData ? (seasonData.time_notes || seasonData.conditions?.timeNotes || seasonData['提供時間に対する補足'] || (seasonData === raw ? s.time_notes : '') || '') : '';
-          const limit = seasonData ? (seasonData.set_limit || seasonData.conditions?.limit || seasonData['限定数'] || (seasonData === raw ? s.set_limit : '') || '') : '';
-          const specialDate = seasonData ? (seasonData.special_date || seasonData.conditions?.specialDate || seasonData['特定日'] || (seasonData === raw ? s.special_date : '') || '') : (s.special_date || raw['special_date'] || '');
+          const timeNotes = seasonData ? (seasonData.time_notes || seasonData.conditions?.timeNotes || seasonData['提供時間に対する補足'] || '') : '';
+          const limit = seasonData ? (seasonData.set_limit || seasonData.conditions?.limit || seasonData['限定数'] || '') : '';
+          const specialDate = seasonData ? (seasonData.special_date || seasonData.conditions?.specialDate || seasonData['特定日'] || '') : '';
+          const availableDates = seasonData ? (seasonData.available_dates || seasonData.conditions?.availableDates || seasonData['提供日リスト'] || '') : '';
 
           const paymentMethods = s.payment ? String(s.payment).split(/[,、]/).map(p => p.trim()) : 
             (Array.isArray(raw['paymentMethods']) ? raw['paymentMethods'] : 
@@ -287,9 +280,9 @@ class QuestApiManager {
           }
           const badgeSalesCount = seasonData?.badge_sales_count || '';
           const hasQuest = Boolean(questTitle && questTitle.trim() !== '' && questTitle !== '？？？？？' && !planType.includes('「酔いどれセット」のみ'));
-          const isCouponTarget = seasonData ? (seasonData.is_coupon_target !== undefined ? Boolean(seasonData.is_coupon_target) : (targetSeasonId === 2 ? (s.is_coupon_target !== false) : false)) : false;
-          const isOrganizer = seasonData ? (seasonData.is_organizer !== undefined ? Boolean(seasonData.is_organizer) : Boolean(raw['is_organizer'] || raw['運営店'] || s.is_organizer)) : Boolean(raw['is_organizer'] || raw['運営店'] || s.is_organizer);
-          const takeout = seasonData ? (seasonData.takeout || (typeof s.takeout === 'string' && s.takeout ? s.takeout : (raw['takeout'] || ''))) : '';
+          const isCouponTarget = seasonData ? Boolean(seasonData.is_coupon_target) : false;
+          const isOrganizer = seasonData ? Boolean(seasonData.is_organizer) : false;
+          const takeout = seasonData ? (seasonData.takeout || '') : '';
 
           return {
             id: s.id,
@@ -332,6 +325,8 @@ class QuestApiManager {
             time_notes: timeNotes,
             special_date: specialDate,
             specialDate: specialDate,
+            available_dates: availableDates,
+            availableDates: availableDates,
             payment: paymentStr,
             map_url: directMapUrl,
             direct_map_url: directMapUrl,
@@ -359,6 +354,8 @@ class QuestApiManager {
               limit: limit,
               special_date: specialDate,
               specialDate: specialDate,
+              available_dates: availableDates,
+              availableDates: availableDates,
               soldOutEnd: Boolean(seasonData?.conditions?.soldOutEnd || seasonData?.['売切終了'])
             },
             paymentMethods: paymentMethods,
@@ -367,7 +364,6 @@ class QuestApiManager {
             instagramUrl: instaUrl,
             photoUrl: resolvedPhoto,
             photo_url: resolvedPhoto,
-            mapPos: raw.mapPos || { x: 50, y: 50 },
             raw_data: raw
           };
         });
@@ -388,6 +384,106 @@ class QuestApiManager {
 
     // 取得失敗・未設定時は空配列を返却（フォールバック偽装の禁止）
     return [];
+  }
+
+  /* ------------------------------------------------------------------------
+   * シーズン開催期間の全日付リスト (YYYY-MM-DD 配列) を生成
+   * ------------------------------------------------------------------------ */
+  getSeasonDateList(season = this.currentSeason) {
+    if (!season || !season.start_date || !season.end_date) return [];
+    const [sy, sm, sd] = String(season.start_date).split('T')[0].split('-').map(Number);
+    const [ey, em, ed] = String(season.end_date).split('T')[0].split('-').map(Number);
+    const cur = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
+    const end = new Date(ey, em - 1, ed, 23, 59, 59, 999);
+    if (isNaN(cur.getTime()) || isNaN(end.getTime())) return [];
+
+    const dates = [];
+    let guard = 0;
+    while (cur <= end && guard < 90) {
+      const y = cur.getFullYear();
+      const m = String(cur.getMonth() + 1).padStart(2, '0');
+      const d = String(cur.getDate()).padStart(2, '0');
+      dates.push(`${y}-${m}-${d}`);
+      cur.setDate(cur.getDate() + 1);
+      guard++;
+    }
+    return dates;
+  }
+
+  /* ------------------------------------------------------------------------
+   * 店舗の提供日リスト (YYYY-MM-DD 配列) を解決
+   * 優先順位:
+   * 1. available_dates (管理画面で直接選択・保存された提供日)
+   * 2. special_date (特定日指定)
+   * 3. days (提供曜日からシーズン開催期間の日付へ自動展開)
+   * ------------------------------------------------------------------------ */
+  resolveStoreAvailableDates(store, season = this.currentSeason) {
+    if (!store) return [];
+    const seasonDates = this.getSeasonDateList(season);
+    const raw = store.raw_data || {};
+    const seasonId = season?.id || store.season_id || this.currentSeason?.id || 2;
+    const seasonInfo = raw.seasons?.[seasonId] || raw.seasons?.[String(seasonId)] || {};
+
+    // 1. available_dates が明示設定されている場合
+    const availStr = String(store.available_dates || store.availableDates || seasonInfo.available_dates || store.conditions?.available_dates || '').trim();
+    if (availStr) {
+      const parsed = availStr.split(',').map(d => d.trim()).filter(Boolean);
+      if (seasonDates.length > 0) {
+        const filtered = parsed.filter(d => seasonDates.includes(d));
+        if (filtered.length > 0) return filtered;
+      }
+      if (parsed.length > 0) return parsed;
+    }
+
+    // 2. special_date が設定されている場合
+    const sdStr = String(store.special_date || store.specialDate || seasonInfo.special_date || store.conditions?.special_date || '').trim();
+    if (sdStr) {
+      const parsed = sdStr.split(',').map(d => d.trim()).filter(Boolean);
+      if (parsed.length > 0) return parsed;
+    }
+
+    // 3. days (提供曜日) から開催期間内の該当日付へ自動展開
+    const daysStr = String(store.days || seasonInfo.days || store.conditions?.days || '').trim();
+    if (!daysStr || seasonDates.length === 0) return [];
+
+    const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+    const cleanDays = daysStr
+      .replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))
+      .replace(/[\s\u3000]+/g, ' ');
+
+    if (cleanDays.includes('全て') || cleanDays.includes('全日') || cleanDays.includes('毎日')) {
+      return [...seasonDates];
+    }
+
+    // 範囲指定 (例: 月〜金) の展開
+    const rangeMatch = cleanDays.match(/([日月火水木金土])\s*[〜～\-–—~]\s*([日月火水木金土])/);
+    const matchedDaySet = new Set();
+    if (rangeMatch) {
+      const startIdx = dayNames.indexOf(rangeMatch[1]);
+      const endIdx = dayNames.indexOf(rangeMatch[2]);
+      if (startIdx !== -1 && endIdx !== -1) {
+        let idx = startIdx;
+        while (true) {
+          matchedDaySet.add(dayNames[idx]);
+          if (idx === endIdx) break;
+          idx = (idx + 1) % 7;
+        }
+      }
+    }
+    for (const d of dayNames) {
+      const regex = new RegExp(`(?:^|[^日月火水木金土])${d}(?:曜日|曜|(?=[^日月火水木金土]|$))`);
+      if (regex.test(cleanDays)) {
+        matchedDaySet.add(d);
+      }
+    }
+
+    if (matchedDaySet.size === 0) return [];
+
+    return seasonDates.filter(dStr => {
+      const [y, m, d] = dStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      return matchedDaySet.has(dayNames[dt.getDay()]);
+    });
   }
 
   /* ------------------------------------------------------------------------
@@ -540,23 +636,6 @@ class QuestApiManager {
   }
 
   /* ------------------------------------------------------------------------
-   * リピーター判定
-   * ------------------------------------------------------------------------ */
-  async checkIsVeteranUser() {
-    if (!this.currentUser) return { isVeteran: false, previousVisitsCount: 0 };
-    try {
-      const data = await this.supabaseFetch(`visits?user_id=eq.${encodeURIComponent(this.currentUser.userId)}&select=id`);
-      const count = Array.isArray(data) ? data.length : 0;
-      return {
-        isVeteran: count > 0,
-        previousVisitsCount: count
-      };
-    } catch (e) {
-      return { isVeteran: false, previousVisitsCount: 0 };
-    }
-  }
-
-  /* ------------------------------------------------------------------------
    * 特典ランク一覧取得 (シーズン別・直接データベースから取得)
    * ------------------------------------------------------------------------ */
   async getRewardTiers(seasonId = null) {
@@ -627,210 +706,6 @@ class QuestApiManager {
   }
 
   /* ------------------------------------------------------------------------
-   * 勇者レベル・称号マスタ一覧取得 (reward_tiers から動的生成)
-   * ------------------------------------------------------------------------ */
-  async getHeroTitles() {
-    // 特典一覧からレベル・称号リストを生成
-    const tiers = await this.getRewardTiers();
-    const activeSeason = this.currentSeason || {};
-    const initTitle = (activeSeason.initial_hero_title && typeof activeSeason.initial_hero_title === 'string')
-      ? activeSeason.initial_hero_title.trim()
-      : '';
-    const initColor = activeSeason.initial_badge_color || '#94a3b8';
-
-    const titles = [
-      { level: 1, min_visits: 0, title: initTitle, badge_color: initColor, description: '初期冒険者' }
-    ];
-
-    if (Array.isArray(tiers) && tiers.length > 0) {
-      tiers.forEach((t, idx) => {
-        const tierTitle = (t.hero_title && typeof t.hero_title === 'string') ? t.hero_title.trim() : '';
-        const tierColor = t.badge_color || '#facc15';
-        titles.push({
-          level: Number(t.required_visits) || (idx + 2),
-          min_visits: Number(t.required_visits) || (idx + 1),
-          title: tierTitle,
-          badge_color: tierColor,
-          description: t.description || `${t.title}を達成した勇者`
-        });
-      });
-    }
-
-    this.heroTitles = titles;
-    return this.heroTitles;
-  }
-
-  /* ------------------------------------------------------------------------
-   * ユーザーの来店ログ取得 (visits - 指定シーズン完全絞り込み)
-   * ------------------------------------------------------------------------ */
-  async getUserVisits(seasonId = null) {
-    if (!this.currentUser || !this.currentUser.userId) return [];
-    const targetSeasonId = Number(seasonId || this.currentSeason?.id || 2);
-
-    try {
-      const data = await this.supabaseFetch(`visits?user_id=eq.${encodeURIComponent(this.currentUser.userId)}&select=*&order=visited_at.desc`);
-      if (Array.isArray(data)) {
-        // 指定シーズンに絞り込み（物理DBのseason_idで厳密抽出）
-        this.visits = data.filter(v => Number(v.season_id) === targetSeasonId);
-        return this.visits;
-      }
-    } catch (e) {
-      console.error('Supabaseからの来店履歴取得エラー:', e);
-    }
-    return this.visits || [];
-  }
-
-  /* ------------------------------------------------------------------------
-   * 店主サインの受取・冒険の書への記録実行 (QRコード読み取り時 - シーズン連動)
-   * ------------------------------------------------------------------------ */
-  async recordVisit(storeId, seasonId = null) {
-    if (!this.currentUser || !this.currentUser.userId) {
-      await this.initAuth();
-    }
-    if (!this.currentUser || !this.currentUser.userId) {
-      return {
-        success: false,
-        message: 'LINEログインが必要です。LINE公式アカウントまたはLINEアプリ内からアクセスしてください。'
-      };
-    }
-    if (!storeId) return { success: false, message: '店舗IDが指定されていません' };
-
-    const targetSeasonId = Number(seasonId || this.currentSeason?.id || 2);
-
-    // 店舗情報を取得して今期参加状況をチェック
-    await this.getStores(targetSeasonId);
-    const allStores = this.stores || window.STORES_DATA || [];
-    const cleanInputId = String(storeId).trim();
-    const store = allStores.find(s => 
-      s.id === cleanInputId || 
-      String(s.id).toLowerCase() === cleanInputId.toLowerCase() ||
-      (cleanInputId.length >= 1 && String(s.id).replace(/\D/g, '') === cleanInputId.replace(/\D/g, '') && cleanInputId.replace(/\D/g, '').length > 0)
-    ) || (window.STORES_DATA && window.STORES_DATA.find(s => s.id === cleanInputId));
-
-    const canonicalStoreId = store ? store.id : cleanInputId;
-    
-    if (store && store.is_participating === false) {
-      return {
-        success: false,
-        notParticipating: true,
-        storeId: canonicalStoreId,
-        message: `『${store.name || canonicalStoreId}』は現在の開催シーズンには参加していません。`
-      };
-    }
-
-    // 現在のシーズンの来店履歴を取得して既にハシゴ済みかチェック
-    await this.getUserVisits(targetSeasonId);
-    const existing = (this.visits || []).find(v => v.store_id === canonicalStoreId);
-    if (existing) {
-      return {
-        success: false,
-        alreadyVisited: true,
-        storeId: canonicalStoreId,
-        storeName: store ? store.name : canonicalStoreId,
-        message: 'この酒場の店主サインはすでに冒険の書に記録済みです！'
-      };
-    }
-
-    const storeName = store ? store.name : canonicalStoreId;
-
-    try {
-      // 外部キー制約のためユーザーを確実に同期
-      await this.syncUserToDatabase();
-      await this.supabaseFetch('visits', {
-        method: 'POST',
-        headers: { 'Prefer': 'return=representation' },
-        body: JSON.stringify({
-          user_id: this.currentUser.userId,
-          store_id: canonicalStoreId,
-          season_id: targetSeasonId,
-          visited_at: new Date().toISOString()
-        })
-      });
-
-      await this.getUserVisits(targetSeasonId);
-    } catch (err) {
-      console.error('Supabaseサイン記録保存エラー:', err);
-      return {
-        success: false,
-        message: 'サイン記録の保存に失敗しました: ' + (err.message || '通信エラー')
-      };
-    }
-
-    return {
-      success: true,
-      alreadyVisited: false,
-      storeId: canonicalStoreId,
-      storeName,
-      totalVisits: (this.visits || []).length,
-      message: `『${storeName}』の店主サインを冒険の書に記録した！`
-    };
-  }
-
-  // 互換用
-  async checkInStore(storeId) {
-    return this.recordVisit(storeId);
-  }
-
-  /* ------------------------------------------------------------------------
-   * 🧪 開発・テスト用: 指定店舗数の一括サイン受取・記録実行 (シーズン連動)
-   * ------------------------------------------------------------------------ */
-  async recordMultipleVisitsForTest(targetCount = 5, seasonId = null) {
-    if (!this.currentUser || !this.currentUser.userId) {
-      return { success: false, message: 'ユーザー情報が見つかりません。' };
-    }
-
-    const targetSeasonId = Number(seasonId || this.currentSeason?.id || 2);
-    await this.getStores(targetSeasonId);
-    await this.getUserVisits(targetSeasonId);
-
-    // 今期参加店舗のみを対象
-    const participatingStores = (this.stores || []).filter(s => s.is_participating !== false);
-    const visitedStoreIds = new Set((this.visits || []).map(v => v.store_id));
-    const unvisitedStores = participatingStores.filter(s => !visitedStoreIds.has(s.id));
-
-    if (unvisitedStores.length === 0) {
-      return { success: false, message: 'すべての参加店舗のサイン受取・記録が完了しています。' };
-    }
-
-    const storesToAdd = unvisitedStores.slice(0, targetCount);
-    const now = new Date();
-
-    const insertRows = storesToAdd.map((s, idx) => ({
-      user_id: this.currentUser.userId,
-      store_id: s.id,
-      season_id: targetSeasonId,
-      visited_at: new Date(now.getTime() - (storesToAdd.length - 1 - idx) * 60000).toISOString()
-    }));
-
-    try {
-      await this.syncUserToDatabase();
-      await this.supabaseFetch('visits', {
-        method: 'POST',
-        headers: { 'Prefer': 'return=representation' },
-        body: JSON.stringify(insertRows)
-      });
-      await this.getUserVisits(targetSeasonId);
-      return {
-        success: true,
-        count: insertRows.length,
-        stores: storesToAdd.map(s => s.name),
-        totalVisits: (this.visits || []).length
-      };
-    } catch (err) {
-      console.error('一括サイン記録保存エラー:', err);
-      return {
-        success: false,
-        message: '一括サイン記録の保存に失敗しました: ' + (err.message || '通信エラー')
-      };
-    }
-  }
-
-  // 互換用エイリアス
-  async addMockVisits(targetCount = 5, seasonId = null) {
-    return this.recordMultipleVisitsForTest(targetCount, seasonId);
-  }
-
-  /* ------------------------------------------------------------------------
    * 🧪 開発・テスト用: 自身の来店履歴・クーポン履歴のリセット
    * ------------------------------------------------------------------------ */
   async resetUserVisitsAndCouponsForTest() {
@@ -844,7 +719,6 @@ class QuestApiManager {
       await this.supabaseFetch(`user_coupons?user_id=eq.${encodeURIComponent(uid)}`, { method: 'DELETE' });
       this.visits = [];
       this.userCoupons = [];
-      await this.getUserVisits();
       await this.getUserCoupons();
       return { success: true };
     } catch (err) {
@@ -878,15 +752,8 @@ class QuestApiManager {
         const sortedFiltered = [...filteredCoupons].sort((a, b) => new Date(a.acquired_at || 0) - new Date(b.acquired_at || 0));
 
         coupons = sortedFiltered.map(c => {
-          let normalizedStatus = c.status || 'active';
-          let explicitTierId = c.reward_tier_id ? Number(c.reward_tier_id) : null;
-
-          // 旧データの tier_{id}_{active|used} があれば後方互換で正規化
-          const statusMatch = String(c.status || '').match(/^tier_(\d+)_(active|used)$/);
-          if (statusMatch) {
-            explicitTierId = explicitTierId || parseInt(statusMatch[1], 10);
-            normalizedStatus = statusMatch[2];
-          }
+          const normalizedStatus = c.status || 'active';
+          const explicitTierId = c.reward_tier_id ? Number(c.reward_tier_id) : null;
 
           const matchedTier = explicitTierId ? tiers.find(t => Number(t.id) === explicitTierId) : null;
           const isGoods = c.reward_type === 'goods' || matchedTier?.reward_type === 'goods';
@@ -964,15 +831,13 @@ class QuestApiManager {
       return { success: false, message: '特典マスタが見つかりません。' };
     }
 
-    // tier-1 や claim-tier-1、軒数指定（5, 10, 15...）等に対応
+    // tier-1 や claim-tier-1 等のID指定に厳密一致
     const cleanNumId = parseInt(String(targetTierId).replace(/\D/g, ''), 10) || Number(targetTierId);
-    let targetTier = tiers.find(t => Number(t.id) === cleanNumId) || 
-                     tiers.find(t => String(t.id) === String(targetTierId)) ||
-                     tiers.find(t => Number(t.required_visits) === cleanNumId) ||
-                     tiers.find(t => t.title && t.title.includes(String(targetTierId)));
+    const targetTier = tiers.find(t => Number(t.id) === cleanNumId) || 
+                       tiers.find(t => String(t.id) === String(targetTierId));
 
     if (!targetTier) {
-      targetTier = tiers[0];
+      return { success: false, message: '指定された特典ランクが見つかりません。' };
     }
 
     const targetRequiredVisits = Number(targetTier.required_visits) || 0;
@@ -1218,11 +1083,6 @@ class QuestApiManager {
     return await this.supabaseFetch(`users?line_user_id=eq.${encodeURIComponent(userId)}`, { method: 'DELETE' });
   }
 
-  // 来店ログの個別削除
-  async adminDeleteVisit(visitId) {
-    return await this.supabaseFetch(`visits?id=eq.${encodeURIComponent(visitId)}`, { method: 'DELETE' });
-  }
-
   // クーポン記録の個別削除
   async adminDeleteCoupon(couponId) {
     return await this.supabaseFetch(`user_coupons?id=eq.${encodeURIComponent(couponId)}`, { method: 'DELETE' });
@@ -1245,23 +1105,16 @@ class QuestApiManager {
 
   // 特定ユーザーの指定Tier特典（クーポン枠群または記念品）を一括取消・未獲得に戻す
   async adminRevokeUserRewardTier(userId, tierId, seasonId = null) {
-    if (!userId || !tierId) return { success: false, message: 'ユーザーIDまたは特典IDが不足しています' };
+    if (!userId || !tierId) {
+      throw new Error('ユーザーIDまたは特典IDが不足しています');
+    }
     const tierIdNum = Number(tierId);
+    const targetSeasonId = Number(seasonId || this.currentSeason?.id || 2);
 
-    // 該当する user_coupons レコードを一括削除
-    // 1. reward_tier_id が一致するもの
-    try {
-      await this.supabaseFetch(`user_coupons?user_id=eq.${encodeURIComponent(userId)}&reward_tier_id=eq.${tierIdNum}`, {
-        method: 'DELETE'
-      });
-    } catch (e1) {}
-
-    // 2. status が tier_{tierIdNum}_* のもの
-    try {
-      await this.supabaseFetch(`user_coupons?user_id=eq.${encodeURIComponent(userId)}&status=like.tier_${tierIdNum}_*`, {
-        method: 'DELETE'
-      });
-    } catch (e2) {}
+    // 該当シーズン・ユーザーの指定 reward_tier_id レコードを一括削除
+    await this.supabaseFetch(`user_coupons?user_id=eq.${encodeURIComponent(userId)}&reward_tier_id=eq.${tierIdNum}&season_id=eq.${targetSeasonId}`, {
+      method: 'DELETE'
+    });
 
     return { success: true };
   }
@@ -1337,8 +1190,19 @@ class QuestApiManager {
       }
     }
 
+    // 該当シーズンの特典マイルストーン（reward_tiers_by_season / reward_tiers）も同時にクリーンアップ
+    const tiersBySeason = { ...(cloudConfig.reward_tiers_by_season || {}) };
+    delete tiersBySeason[String(targetId)];
+    delete tiersBySeason[targetId];
+    const allFlatTiers = Object.values(tiersBySeason).flat();
+
     // Supabaseクラウド共有設定へ確実に永続化同期
-    await this.saveSystemConfig({ seasons: this.seasons, current_season: this.currentSeason });
+    await this.saveSystemConfig({
+      seasons: this.seasons,
+      current_season: this.currentSeason,
+      reward_tiers_by_season: tiersBySeason,
+      reward_tiers: allFlatTiers
+    });
 
     // 店舗のシーズン企画データからも該当シーズンを安全にクリーンアップ
     try {

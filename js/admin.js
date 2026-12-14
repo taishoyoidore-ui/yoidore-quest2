@@ -9,10 +9,8 @@ class YoidoreAdminApp {
     this.adminSession = null;
     this.stores = [];
     this.users = [];
-    this.visits = [];
     this.coupons = [];
     this.tiers = [];
-    this.heroTitles = [];
     this.seasons = [];
     this.selectedSeasonId = 2;
     this.activeTab = 'dashboard';
@@ -269,7 +267,7 @@ class YoidoreAdminApp {
   }
 
   applyVersionBadges() {
-    const versionStr = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.11.11.02';
+    const versionStr = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.14.03';
     document.querySelectorAll('.app-version-text').forEach(el => {
       el.textContent = versionStr;
     });
@@ -393,9 +391,6 @@ class YoidoreAdminApp {
       // 3. 特典ランクデータ (選択中シーズン)
       this.tiers = await this.api.getRewardTiers(this.selectedSeasonId);
 
-      // 3.5 勇者レベル・称号マスタデータ
-      this.heroTitles = await this.api.getHeroTitles();
-
       // 4. ユーザー一覧
       try {
         const rawUsers = await this.api.supabaseFetch('users?select=*&order=created_at.desc');
@@ -404,29 +399,14 @@ class YoidoreAdminApp {
         this.users = [];
       }
 
-      // 5. 来店ログ一覧 (選択中シーズンで厳密絞り込み)
-      try {
-        const rawVisits = await this.api.supabaseFetch(`visits?select=*&order=visited_at.desc`);
-        this.visits = Array.isArray(rawVisits) ? rawVisits.filter(v => Number(v.season_id) === this.selectedSeasonId) : [];
-      } catch (e) {
-        this.visits = [];
-      }
-
-      // 6. クーポン発行・消し込み履歴 (選択中シーズンで厳密絞り込み)
+      // 5. クーポン発行・消し込み履歴 (選択中シーズンで厳密絞り込み)
       try {
         const rawCoupons = await this.api.supabaseFetch(`user_coupons?select=*&order=acquired_at.desc`);
         const filteredCoupons = Array.isArray(rawCoupons) ? rawCoupons.filter(c => Number(c.season_id) === this.selectedSeasonId) : [];
 
         this.coupons = filteredCoupons.map(c => {
-          let normalizedStatus = c.status || 'active';
-          let tierIdNum = c.reward_tier_id ? Number(c.reward_tier_id) : null;
-
-          // 旧データの tier_{id}_{active|used} があれば後方互換で正規化
-          const tierStatusMatch = typeof c.status === 'string' ? c.status.match(/^tier_(\d+)_(active|used)$/) : null;
-          if (tierStatusMatch) {
-            tierIdNum = tierIdNum || parseInt(tierStatusMatch[1], 10);
-            normalizedStatus = tierStatusMatch[2];
-          }
+          const normalizedStatus = c.status || 'active';
+          const tierIdNum = c.reward_tier_id ? Number(c.reward_tier_id) : null;
 
           let matchedTier = (this.tiers || []).find(t => Number(t.id) === tierIdNum);
           const isGoods = (c.reward_type === 'goods') || (matchedTier && matchedTier.reward_type === 'goods');
@@ -1255,13 +1235,34 @@ class YoidoreAdminApp {
   /* ------------------------------------------------------------------------
    * 2. 店舗マスター管理
    * ------------------------------------------------------------------------ */
+  checkStoreHasSet(store) {
+    if (!store) return false;
+    const planType = store.plan_type || store.planType || '';
+    const isQuestOnly = planType.includes('「店舗クエスト」のみ') || planType.includes('「お遊びゲーム」のみ');
+    if (isQuestOnly) return false;
+    return Boolean(store.set_name || store.set_price || planType.includes('セット') || planType.includes('両方'));
+  }
+
+  checkStoreHasQuest(store) {
+    if (!store) return false;
+    const planType = store.plan_type || store.planType || '';
+    const isSetOnly = planType.includes('「酔いどれセット」のみ');
+    if (isSetOnly) return false;
+    return Boolean(store.quest_name || store.quest_price || planType.includes('クエスト') || planType.includes('ゲーム') || planType.includes('両方'));
+  }
+
   updateStoreKPIs() {
+    const allCount = this.stores.length;
     const participatingStores = this.stores.filter(s => s.is_participating !== false);
+    const nonParticipatingCount = this.stores.filter(s => s.is_participating === false).length;
     const total = participatingStores.length;
     const organizer = participatingStores.filter(s => Boolean(s.is_organizer || s.isOrganizer)).length;
-    const setStores = participatingStores.filter(s => Boolean(s.set_name || s.set_price || (s.plan_type && s.plan_type.includes('セット')))).length;
-    const questStores = participatingStores.filter(s => Boolean(s.quest_name || s.quest_price || (s.plan_type && (s.plan_type.includes('クエスト') || s.plan_type.includes('ゲーム'))))).length;
+    const setStores = participatingStores.filter(s => this.checkStoreHasSet(s)).length;
+    const questStores = participatingStores.filter(s => this.checkStoreHasQuest(s)).length;
     const couponStores = participatingStores.filter(s => Boolean(s.is_coupon_target)).length;
+
+    const elemAll = document.getElementById('store-kpi-all');
+    if (elemAll) elemAll.textContent = `${allCount.toLocaleString()} 軒`;
 
     const elemTotal = document.getElementById('store-kpi-total');
     if (elemTotal) elemTotal.textContent = `${total.toLocaleString()} 軒`;
@@ -1277,6 +1278,9 @@ class YoidoreAdminApp {
 
     const elemCoupon = document.getElementById('store-kpi-coupon');
     if (elemCoupon) elemCoupon.textContent = `${couponStores.toLocaleString()} 軒`;
+
+    const elemNonPart = document.getElementById('store-kpi-non-participating');
+    if (elemNonPart) elemNonPart.textContent = `${nonParticipatingCount.toLocaleString()} 軒`;
   }
 
   /* 共通テーブルページネーション描画ヘルパー */
@@ -1477,7 +1481,31 @@ class YoidoreAdminApp {
       };
       const hoursText = formatDisplayHours(store.hours);
       const timeNotes = store.time_notes || store.conditions?.timeNotes || '';
-      const daysText = store.days || '-';
+      const seasonObj = this.getSelectedSeasonObj();
+      const allSeasonDates = this.api ? this.api.getSeasonDateList(seasonObj) : [];
+      const availDates = this.getStoreAvailableDates(store);
+      const isAllDays = allSeasonDates.length > 0 && availDates.length >= allSeasonDates.length;
+      const isOneDay = availDates.length === 1;
+      const formatShortMd = (dStr) => {
+        const parts = String(dStr).split('T')[0].split('-');
+        if (parts.length < 3) return dStr;
+        const m = parseInt(parts[1], 10);
+        const d = parseInt(parts[2], 10);
+        const dt = new Date(parseInt(parts[0], 10), m - 1, d);
+        const w = ['日', '月', '火', '水', '木', '金', '土'][dt.getDay()] || '';
+        return `${m}/${d}(${w})`;
+      };
+      let serviceDatesHtml = '';
+      if (availDates.length === 0) {
+        serviceDatesHtml = `<div style="font-size: 11px; color: #94a3b8;">📅 提供日未設定</div>`;
+      } else if (isAllDays) {
+        serviceDatesHtml = `<div style="font-size: 11px; color: #15803d; font-weight: 600;">📅 全日程 (${availDates.length}日間)</div>`;
+      } else if (isOneDay) {
+        serviceDatesHtml = `<div style="font-size: 11px; color: #b91c1c; background: #fee2e2; border:1px solid #fecaca; padding: 2px 5px; border-radius: 3px; margin-top: 2px; display: inline-block; font-weight: bold;">📅 ${this.escapeHtml(formatShortMd(availDates[0]))}限定 (1日のみ)</div>`;
+      } else {
+        const previewDates = availDates.map(formatShortMd).join(', ');
+        serviceDatesHtml = `<div style="font-size: 11px; color: #0369a1; font-weight: 500;" title="${this.escapeHtml(previewDates)}">📅 ${availDates.length}日間 (${this.escapeHtml(previewDates)})</div>`;
+      }
       const planType = store.plan_type || store.planType || '';
       const isSetOnly = planType.includes('「酔いどれセット」のみ');
       const isQuestOnly = planType.includes('「店舗クエスト」のみ') || planType.includes('「お遊びゲーム」のみ');
@@ -1511,8 +1539,7 @@ class YoidoreAdminApp {
           </td>
           <td>
             <div style="font-size: 12px; font-weight: 500;">🕒 ${this.escapeHtml(hoursText)}</div>
-            <div style="font-size: 11px; color: #64748b;">📅 ${this.escapeHtml(daysText)}</div>
-            ${store.special_date ? `<div style="font-size: 11px; color: #b91c1c; background: #fee2e2; border:1px solid #fecaca; padding: 2px 5px; border-radius: 3px; margin-top: 2px; display: inline-block; font-weight: bold;">📅 特定日: ${this.escapeHtml(store.special_date)}</div>` : ''}
+            ${serviceDatesHtml}
             ${timeNotes ? `<div style="font-size: 11px; color: #b45309; background: #fef3c7; padding: 2px 5px; border-radius: 3px; margin-top: 2px; display: inline-block;">💡 ${this.escapeHtml(timeNotes)}</div>` : ''}
           </td>
           <td>
@@ -1548,18 +1575,26 @@ class YoidoreAdminApp {
 
   filterStores() {
     const searchElem = document.getElementById('store-search');
+    const partElem = document.getElementById('participating-filter');
     const areaElem = document.getElementById('area-filter');
     const planElem = document.getElementById('plan-filter');
     const couponElem = document.getElementById('coupon-target-filter');
     const orgElem = document.getElementById('organizer-filter');
 
     const search = searchElem ? searchElem.value.toLowerCase().trim() : '';
+    const participating = partElem ? partElem.value : '';
     const area = areaElem ? areaElem.value : '';
     const plan = planElem ? planElem.value : '';
     const couponTarget = couponElem ? couponElem.value : '';
     const organizer = orgElem ? orgElem.value : '';
 
     const filtered = this.stores.filter(s => {
+      // 0. 参加状態
+      const isPart = s.is_participating !== false;
+      const matchParticipating = !participating ||
+        (participating === 'true' && isPart) ||
+        (participating === 'false' && !isPart);
+
       // 1. フリーワード検索（店舗名, ID, エリア, ジャンル, 席, セット名, セット内容, クエスト名, クエスト内容, 住所, キャッチ）
       const matchSearch = !search || 
         (s.name && s.name.toLowerCase().includes(search)) ||
@@ -1578,11 +1613,11 @@ class YoidoreAdminApp {
       const matchArea = !area || s.area === area;
 
       // 3. 参加プラン
-      const hasSet = Boolean(s.set_name || s.set_price || (s.plan_type && s.plan_type.includes('セット')));
-      const hasQuest = Boolean(s.quest_name || s.quest_price || (s.plan_type && (s.plan_type.includes('クエスト') || s.plan_type.includes('ゲーム'))));
+      const hasSet = this.checkStoreHasSet(s);
+      const hasQuest = this.checkStoreHasQuest(s);
       let matchPlan = true;
       if (plan === 'both') {
-        matchPlan = (hasSet && hasQuest) || (s.plan_type && s.plan_type.includes('両方'));
+        matchPlan = (hasSet && hasQuest) || Boolean(s.plan_type && s.plan_type.includes('両方'));
       } else if (plan === 'set_only') {
         matchPlan = hasSet && !hasQuest;
       } else if (plan === 'quest_only') {
@@ -1600,7 +1635,7 @@ class YoidoreAdminApp {
         (organizer === 'true' && isOrg) ||
         (organizer === 'false' && !isOrg);
 
-      return matchSearch && matchArea && matchPlan && matchCoupon && matchOrg;
+      return matchParticipating && matchSearch && matchArea && matchPlan && matchCoupon && matchOrg;
     });
 
     // 詳細条件バッジ（プラン・クーポン・店舗種別のいずれかが設定されていればバッジ点灯）
@@ -1634,11 +1669,13 @@ class YoidoreAdminApp {
   quickFilterStores(type) {
     // KPIピル/カードのアクティブスタイル更新
     const pillIds = [
+      'kpi-pill-store-all',
       'kpi-pill-store-total', 'kpi-card-store-total',
       'kpi-pill-store-organizer', 'kpi-card-store-organizer',
       'kpi-pill-store-set', 'kpi-card-store-set',
       'kpi-pill-store-quest', 'kpi-card-store-quest',
-      'kpi-pill-store-coupon', 'kpi-card-store-coupon'
+      'kpi-pill-store-coupon', 'kpi-card-store-coupon',
+      'kpi-pill-store-non-participating'
     ];
     pillIds.forEach(id => {
       const el = document.getElementById(id);
@@ -1646,11 +1683,13 @@ class YoidoreAdminApp {
     });
 
     const activePillMap = {
-      'all': ['kpi-pill-store-total', 'kpi-card-store-total'],
+      'all': ['kpi-pill-store-all'],
+      'participating': ['kpi-pill-store-total', 'kpi-card-store-total'],
       'organizer': ['kpi-pill-store-organizer', 'kpi-card-store-organizer'],
       'set': ['kpi-pill-store-set', 'kpi-card-store-set'],
       'quest': ['kpi-pill-store-quest', 'kpi-card-store-quest'],
-      'coupon': ['kpi-pill-store-coupon', 'kpi-card-store-coupon']
+      'coupon': ['kpi-pill-store-coupon', 'kpi-card-store-coupon'],
+      'non_participating': ['kpi-pill-store-non-participating']
     };
     if (activePillMap[type]) {
       activePillMap[type].forEach(id => {
@@ -1661,30 +1700,38 @@ class YoidoreAdminApp {
 
     // フィルターの各値をリセット
     const searchElem = document.getElementById('store-search');
+    const partElem = document.getElementById('participating-filter');
     const areaElem = document.getElementById('area-filter');
     const planElem = document.getElementById('plan-filter');
     const couponElem = document.getElementById('coupon-target-filter');
     const orgElem = document.getElementById('organizer-filter');
 
     if (searchElem) searchElem.value = '';
+    if (partElem) partElem.value = '';
     if (areaElem) areaElem.value = '';
     if (planElem) planElem.value = '';
     if (couponElem) couponElem.value = '';
     if (orgElem) orgElem.value = '';
 
-    // 特定タイプのフィルターをセット
-    if (type === 'organizer') {
+    // 特定タイプのフィルターをセット（参加店舗KPI系のピルは参加中店舗を母数として統一）
+    if (type === 'participating') {
+      if (partElem) partElem.value = 'true';
+    } else if (type === 'non_participating') {
+      if (partElem) partElem.value = 'false';
+    } else if (type === 'organizer') {
+      if (partElem) partElem.value = 'true';
       if (orgElem) orgElem.value = 'true';
     } else if (type === 'coupon') {
+      if (partElem) partElem.value = 'true';
       if (couponElem) couponElem.value = 'true';
     } else if (type === 'set') {
-      // セット提供店（両方 または セットのみ）
-      const filtered = this.stores.filter(s => Boolean(s.set_name || s.set_price || (s.plan_type && s.plan_type.includes('セット'))));
+      if (partElem) partElem.value = 'true';
+      const filtered = this.stores.filter(s => s.is_participating !== false && this.checkStoreHasSet(s));
       this.renderStoresTable(filtered);
       return;
     } else if (type === 'quest') {
-      // お遊びゲーム提供店（両方 または お遊びゲームのみ）
-      const filtered = this.stores.filter(s => Boolean(s.quest_name || s.quest_price || (s.plan_type && (s.plan_type.includes('クエスト') || s.plan_type.includes('ゲーム')))));
+      if (partElem) partElem.value = 'true';
+      const filtered = this.stores.filter(s => s.is_participating !== false && this.checkStoreHasQuest(s));
       this.renderStoresTable(filtered);
       return;
     }
@@ -1694,26 +1741,30 @@ class YoidoreAdminApp {
 
   resetStoreFilters() {
     const pillIds = [
+      'kpi-pill-store-all',
       'kpi-pill-store-total', 'kpi-card-store-total',
       'kpi-pill-store-organizer', 'kpi-card-store-organizer',
       'kpi-pill-store-set', 'kpi-card-store-set',
       'kpi-pill-store-quest', 'kpi-card-store-quest',
-      'kpi-pill-store-coupon', 'kpi-card-store-coupon'
+      'kpi-pill-store-coupon', 'kpi-card-store-coupon',
+      'kpi-pill-store-non-participating'
     ];
     pillIds.forEach(id => {
       const el = document.getElementById(id);
       if (el) el.classList.remove('active');
     });
-    const totalPill = document.getElementById('kpi-pill-store-total') || document.getElementById('kpi-card-store-total');
-    if (totalPill) totalPill.classList.add('active');
+    const allPill = document.getElementById('kpi-pill-store-all') || document.getElementById('kpi-pill-store-total');
+    if (allPill) allPill.classList.add('active');
 
     const searchElem = document.getElementById('store-search');
+    const partElem = document.getElementById('participating-filter');
     const areaElem = document.getElementById('area-filter');
     const planElem = document.getElementById('plan-filter');
     const couponElem = document.getElementById('coupon-target-filter');
     const orgElem = document.getElementById('organizer-filter');
 
     if (searchElem) searchElem.value = '';
+    if (partElem) partElem.value = '';
     if (areaElem) areaElem.value = '';
     if (planElem) planElem.value = '';
     if (couponElem) couponElem.value = '';
@@ -1731,7 +1782,6 @@ class YoidoreAdminApp {
 
     const targetSeasonId = this.selectedSeasonId || 2;
     const newStatus = !store.is_coupon_target;
-    store.is_coupon_target = newStatus;
 
     const isCurrentActive = Number(targetSeasonId) === Number(this.api.currentSeason?.id || 2);
     const existingRaw = store.raw_data || {};
@@ -1742,8 +1792,7 @@ class YoidoreAdminApp {
 
     const updatedRawData = {
       ...existingRaw,
-      seasons: existingSeasons,
-      ...(isCurrentActive ? { is_coupon_target: newStatus } : {})
+      seasons: existingSeasons
     };
 
     try {
@@ -1760,9 +1809,11 @@ class YoidoreAdminApp {
         },
         body: JSON.stringify(updatePayload)
       });
+      store.is_coupon_target = newStatus;
+      store.isCouponTarget = newStatus;
       store.raw_data = updatedRawData;
       this.showToast(`${store.name} のクーポン取扱を【${newStatus ? '対象' : '対象外'}】に更新しました`);
-      this.renderStoresTable();
+      this.renderStoresTable(this.lastFilteredStores, true);
     } catch (err) {
       alert('更新に失敗しました: ' + err.message);
     }
@@ -1795,22 +1846,29 @@ class YoidoreAdminApp {
     }
   }
 
-  setDayPresets(preset) {
-    const checkboxes = document.querySelectorAll('input[name="store-days-check"]');
-    const weekdays = ['月', '火', '水', '木', '金'];
-    const weekends = ['土', '日', '祝'];
-
-    checkboxes.forEach(cb => {
+  setServiceDatePreset(preset) {
+    const cbs = document.querySelectorAll('input[name="store-special-date-check"]');
+    cbs.forEach(cb => {
+      const dStr = cb.value;
+      const parts = String(dStr).split('-').map(Number);
+      const dt = parts.length >= 3 ? new Date(parts[0], parts[1] - 1, parts[2]) : null;
+      const dayIdx = (dt && !isNaN(dt.getTime())) ? dt.getDay() : -1; // 0:日, 6:土
       if (preset === 'all') {
         cb.checked = true;
       } else if (preset === 'weekday') {
-        cb.checked = weekdays.includes(cb.value);
+        cb.checked = (dayIdx >= 1 && dayIdx <= 5);
       } else if (preset === 'weekend') {
-        cb.checked = weekends.includes(cb.value);
+        cb.checked = (dayIdx === 0 || dayIdx === 6);
       } else if (preset === 'clear') {
         cb.checked = false;
       }
     });
+    this.updateSpecialDateSelection();
+  }
+
+  // 下位互換用
+  setDayPresets(preset) {
+    this.setServiceDatePreset(preset);
   }
 
   openStoreModal(storeIdOrMode) {
@@ -1990,16 +2048,17 @@ class YoidoreAdminApp {
 
     document.getElementById('edit-store-catchphrase').value = store.catchphrase || '';
 
-    // 6. 提供日/営業日チェックボックス設定
-    const currentDays = String(store.days || '');
-    const dayCbs = document.querySelectorAll('input[name="store-days-check"]');
-    dayCbs.forEach(cb => {
-      cb.checked = currentDays ? currentDays.includes(cb.value) : false;
-    });
-
-    // 特定日設定 (複数日ピッカー描画 & 値セット)
-    const rawSpecialDate = String(store.special_date || raw.special_date || raw.seasons?.[this.selectedSeasonId]?.special_date || '').trim();
-    this.renderSpecialDatePicker(rawSpecialDate);
+    // 6. 提供日設定（既存のdays / special_dateはhiddenに保持し、UIは開催期間の日付ピッカーに一本化）
+    const daysHidden = document.getElementById('edit-store-days');
+    if (daysHidden) {
+      daysHidden.value = String(store.days || raw.seasons?.[this.selectedSeasonId]?.days || '').trim();
+    }
+    const specialDateHidden = document.getElementById('edit-store-special-date');
+    if (specialDateHidden) {
+      specialDateHidden.value = String(store.special_date || raw.seasons?.[this.selectedSeasonId]?.special_date || '').trim();
+    }
+    const resolvedDatesStr = isNew ? '' : this.getStoreAvailableDates(store).join(', ');
+    this.renderSpecialDatePicker(resolvedDatesStr);
 
     // 7. 提供時間/営業時間設定
     let currentHours = String(store.hours || '').trim();
@@ -2194,12 +2253,12 @@ class YoidoreAdminApp {
     // 5. テイクアウト取得
     const takeout = document.getElementById('edit-store-takeout').value;
 
-    // 6. 営業日取得（未選択なら空文字。勝手に全日営業にしない）
-    const selectedDays = [];
-    document.querySelectorAll('input[name="store-days-check"]:checked').forEach(cb => {
-      selectedDays.push(cb.value);
-    });
-    const days = selectedDays.join(',');
+    // 6. 提供日取得（既存のdays / special_dateは内部保持しつつ、選択された提供日リスト available_dates を保存）
+    const availableDates = (document.getElementById('edit-store-available-dates')?.value || '').trim();
+    const existingStoreForDays = this.stores.find(s => s.id === storeId);
+    const existingSeasonForDays = existingStoreForDays?.raw_data?.seasons?.[targetSeasonId] || {};
+    const days = (document.getElementById('edit-store-days')?.value ?? existingSeasonForDays.days ?? '').trim();
+    const specialDate = (document.getElementById('edit-store-special-date')?.value ?? existingSeasonForDays.special_date ?? '').trim();
 
     // 7. 営業時間取得（未入力なら空文字。勝手に17:00〜23:00にしない）
     const hStart = document.getElementById('edit-store-hours-start').value;
@@ -2255,7 +2314,6 @@ class YoidoreAdminApp {
       questName = ''; questPrice = ''; questContent = ''; questCharge = ''; questNotes = '';
     }
     const badgeSalesCount = document.getElementById('edit-store-badge-sales').value.trim();
-    const specialDate = (document.getElementById('edit-store-special-date')?.value || '').trim();
     let mapUrl = document.getElementById('edit-store-map-url').value.trim();
     if (!/^https?:\/\//i.test(mapUrl) || mapUrl.includes('google.com/maps/search')) {
       mapUrl = '';
@@ -2296,6 +2354,7 @@ class YoidoreAdminApp {
       hours: hours,
       time_notes: timeNotes,
       special_date: specialDate,
+      available_dates: availableDates,
       takeout: takeout
     };
 
@@ -2308,36 +2367,13 @@ class YoidoreAdminApp {
       category: category,
       style: style,
       type: yoidore_type,
-      takeout: takeout,
       catchphrase: catchphrase,
       payment: payment,
       map_url: mapUrl,
       insta_url: instaUrl,
       photo_url: photoUrl,
-      // 2層分離: シーズン別企画データ
-      seasons: existingSeasons,
-      // 互換用（アクティブシーズン時はトップレベルにも反映）
-      ...(isCurrentActive ? {
-        days,
-        hours,
-        time_notes: timeNotes,
-        special_date: specialDate,
-        is_coupon_target: isCouponTarget,
-        is_organizer: isOrganizer,
-        plan_type: planType,
-        set_name: setName,
-        set_content: setContent,
-        set_price: setPrice,
-        set_charge: setCharge,
-        set_limit: setLimit,
-        set_notes: setNotes,
-        quest_name: questName,
-        quest_content: questContent,
-        quest_price: questPrice,
-        quest_charge: questCharge,
-        quest_notes: questNotes,
-        badge_sales_count: badgeSalesCount
-      } : {})
+      // 2層分離: シーズン別企画データ（raw_data.seasons[targetSeasonId] に完全分離保持）
+      seasons: existingSeasons
     };
 
     const storePayload = {
@@ -2383,22 +2419,22 @@ class YoidoreAdminApp {
     }
   }
 
-  renderSpecialDatePicker(specialDateStr = '') {
+  renderSpecialDatePicker(availableDateStr = '') {
     const picker = document.getElementById('edit-store-special-dates-picker');
-    const input = document.getElementById('edit-store-special-date');
-    if (!picker || !input) return;
+    const availInput = document.getElementById('edit-store-available-dates');
+    if (!picker) return;
 
-    input.value = specialDateStr;
+    if (availInput) availInput.value = availableDateStr;
 
     // 現在のシーズンの開催期間を取得
-    const season = (this.seasons && this.seasons.find(s => s.id === this.selectedSeasonId)) || this.api.currentSeason || {};
+    const season = this.getSelectedSeasonObj();
     const startDateStr = season.start_date;
     const endDateStr = season.end_date;
 
-    const selectedDates = specialDateStr.split(',').map(d => d.trim()).filter(Boolean);
+    const selectedDates = availableDateStr.split(',').map(d => d.trim()).filter(Boolean);
 
     if (!startDateStr || !endDateStr) {
-      picker.innerHTML = `<span style="font-size:12px; color:#94a3b8;">開催期間が設定されていません。</span>`;
+      picker.innerHTML = `<span style="font-size:12px; color:#94a3b8; grid-column:1 / -1;">開催期間が設定されていません。</span>`;
       this.updateSpecialDateSummary();
       return;
     }
@@ -2406,7 +2442,7 @@ class YoidoreAdminApp {
     const start = this.parseLocalDate(startDateStr, false);
     const end = this.parseLocalDate(endDateStr, true);
     if (!start || !end || isNaN(start.getTime()) || isNaN(end.getTime())) {
-      picker.innerHTML = `<span style="font-size:12px; color:#94a3b8;">開催期間の日付形式が不正です。</span>`;
+      picker.innerHTML = `<span style="font-size:12px; color:#94a3b8; grid-column:1 / -1;">開催期間の日付形式が不正です。</span>`;
       this.updateSpecialDateSummary();
       return;
     }
@@ -2424,12 +2460,12 @@ class YoidoreAdminApp {
       const dayName = dayNames[cur.getDay()];
       const isChecked = selectedDates.includes(dateStr);
       const isWeekend = (dayName === '土' || dayName === '日');
-      const color = dayName === '日' ? '#ef4444' : (dayName === '土' ? '#3b82f6' : '#334155');
+      const color = dayName === '日' ? '#ef4444' : (dayName === '土' ? '#2563eb' : '#0f172a');
 
       html += `
-        <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; cursor:pointer; margin:0; padding:3px 6px; border-radius:4px; border:1px solid ${isChecked ? '#ef4444' : '#e2e8f0'}; background:${isChecked ? '#fee2e2' : '#f8fafc'}; transition:all 0.15s;">
+        <label style="display:inline-flex; align-items:center; justify-content:center; gap:4px; font-size:12px; cursor:pointer; margin:0; padding:5px 6px; border-radius:5px; border:1px solid ${isChecked ? '#0284c7' : '#e2e8f0'}; background:${isChecked ? '#e0f2fe' : '#f8fafc'}; transition:all 0.15s;">
           <input type="checkbox" name="store-special-date-check" value="${dateStr}" ${isChecked ? 'checked' : ''} onchange="window.adminApp.updateSpecialDateSelection()">
-          <span style="color:${color}; font-weight:${isChecked || isWeekend ? 'bold' : 'normal'};">${m}/${d}(${dayName})</span>
+          <span style="color:${color}; font-weight:${isChecked || isWeekend ? 'bold' : 'normal'};">${Number(m)}/${Number(d)}(${dayName})</span>
         </label>
       `;
       cur.setDate(cur.getDate() + 1);
@@ -2443,16 +2479,16 @@ class YoidoreAdminApp {
   updateSpecialDateSelection() {
     const cbs = document.querySelectorAll('input[name="store-special-date-check"]:checked');
     const selected = Array.from(cbs).map(cb => cb.value);
-    const input = document.getElementById('edit-store-special-date');
-    if (input) {
-      input.value = selected.join(', ');
+    const availInput = document.getElementById('edit-store-available-dates');
+    if (availInput) {
+      availInput.value = selected.join(', ');
     }
     // スタイル更新
     document.querySelectorAll('input[name="store-special-date-check"]').forEach(cb => {
       const label = cb.closest('label');
       if (label) {
-        label.style.background = cb.checked ? '#fee2e2' : '#f8fafc';
-        label.style.borderColor = cb.checked ? '#ef4444' : '#e2e8f0';
+        label.style.background = cb.checked ? '#e0f2fe' : '#f8fafc';
+        label.style.borderColor = cb.checked ? '#0284c7' : '#e2e8f0';
         const span = label.querySelector('span');
         if (span) span.style.fontWeight = cb.checked ? 'bold' : 'normal';
       }
@@ -2461,13 +2497,13 @@ class YoidoreAdminApp {
   }
 
   updateSpecialDateSummary() {
-    const input = document.getElementById('edit-store-special-date');
+    const availInput = document.getElementById('edit-store-available-dates');
     const summary = document.getElementById('edit-store-special-date-summary');
     if (!summary) return;
 
-    const val = input ? input.value.trim() : '';
+    const val = availInput ? availInput.value.trim() : '';
     if (!val) {
-      summary.textContent = '(未設定: 通常の提供曜日で営業)';
+      summary.textContent = '未選択（提供する日をチェックしてください）';
       summary.style.color = '#64748b';
       summary.style.fontWeight = 'normal';
       return;
@@ -2475,15 +2511,22 @@ class YoidoreAdminApp {
 
     const dates = val.split(',').map(d => d.trim()).filter(Boolean);
     const count = dates.length;
-    let text = `${dates.join(', ')} (合計${count}日間)`;
+    const seasonDates = this.api ? this.api.getSeasonDateList(this.getSelectedSeasonObj()) : [];
+    const formatShort = (dStr) => {
+      const parts = String(dStr).split('-');
+      return parts.length >= 3 ? `${Number(parts[1])}/${Number(parts[2])}` : dStr;
+    };
+
     if (count === 1) {
-      text += ' ➔ 👑全店制覇から自動除外';
+      summary.textContent = `${formatShort(dates[0])} のみ (計1日間) ➔ 👑全店制覇から自動除外・限定バッジ表示`;
       summary.style.color = '#dc2626';
+    } else if (seasonDates.length > 0 && count >= seasonDates.length) {
+      summary.textContent = `全日程 (計${count}日間) ➔ 全店制覇の対象`;
+      summary.style.color = '#15803d';
     } else {
-      text += ' ➔ 全店制覇の対象（除外なし）';
-      summary.style.color = '#2563eb';
+      summary.textContent = `${dates.map(formatShort).join(', ')} (計${count}日間) ➔ 全店制覇の対象`;
+      summary.style.color = '#0284c7';
     }
-    summary.textContent = text;
     summary.style.fontWeight = 'bold';
   }
 
@@ -2499,8 +2542,8 @@ class YoidoreAdminApp {
         if (span) span.style.fontWeight = 'normal';
       }
     });
-    const input = document.getElementById('edit-store-special-date');
-    if (input) input.value = '';
+    const availInput = document.getElementById('edit-store-available-dates');
+    if (availInput) availInput.value = '';
     this.updateSpecialDateSummary();
   }
 
@@ -2923,8 +2966,14 @@ class YoidoreAdminApp {
           map_url = '';
         }
 
-        // 13. 特定日（Col 43 / AR列 / rowObj['特定日']）
+        // 13. 特定日（Col 43 / AR列 / rowObj['特定日']）＆ 提供日リスト（available_dates）の解決（手動変更済みの既存設定は保護）
         const special_date = normalizeSpecialDate(row[43] !== undefined && row[43] !== '' ? row[43] : (rowObj['特定日'] || ''));
+        const existingSeasonData = existing?.raw_data?.seasons?.[this.selectedSeasonId] || {};
+        const existingAvailableDates = String(existingSeasonData.available_dates || '').trim();
+        const computedAvailableDates = this.api
+          ? this.api.resolveStoreAvailableDates({ days, special_date }, this.getSelectedSeasonObj()).join(', ')
+          : '';
+        const available_dates = (!special_date && existingAvailableDates) ? existingAvailableDates : computedAvailableDates;
 
         const numStr3 = storeNum !== null ? String(storeNum).padStart(3, '0') : '';
         const photo_url = (numStr3 ? `photo/${numStr3}.jpg` : (existing?.photo_url || existing?.raw_data?.photo || ''));
@@ -2946,6 +2995,7 @@ class YoidoreAdminApp {
           hours,
           time_notes: cleanTimeNote,
           special_date,
+          available_dates,
           payment,
           is_coupon_target: isCouponTarget,
           planType,
@@ -3005,7 +3055,14 @@ class YoidoreAdminApp {
           '<span class="badge" style="background:#dcfce7; color:#15803d;">上書き更新</span>' :
           '<span class="badge" style="background:#fef3c7; color:#b45309;">新規追加</span>');
 
-      const timeDisplay = `${item.special_date ? `<span class="badge" style="background:#fee2e2; color:#b91c1c; font-size:10px; margin-bottom:2px; display:inline-block;"><i class="fa-regular fa-calendar"></i> 特定日: ${item.special_date}</span><br>` : ''}${item.hours || '-'}${item.time_notes ? `<br><small style="color:#d97706;">💡 ${item.time_notes}</small>` : ''}`;
+      const availList = (item.available_dates || '').split(',').map(d => d.trim()).filter(Boolean);
+      const seasonDatesLen = this.api ? this.api.getSeasonDateList(this.getSelectedSeasonObj()).length : 0;
+      const dateBadgeHtml = availList.length === 1
+        ? `<span class="badge" style="background:#fee2e2; color:#b91c1c; font-size:10px; margin-bottom:2px; display:inline-block;"><i class="fa-regular fa-calendar"></i> 1日限定: ${availList[0]}</span><br>`
+        : (availList.length > 0
+          ? `<span class="badge" style="background:#e0f2fe; color:#0369a1; font-size:10px; margin-bottom:2px; display:inline-block;"><i class="fa-regular fa-calendar-check"></i> ${seasonDatesLen > 0 && availList.length >= seasonDatesLen ? `全日程 (${availList.length}日間)` : `提供日: ${availList.length}日間`}</span><br>`
+          : '');
+      const timeDisplay = `${dateBadgeHtml}${item.hours || '-'}${item.time_notes ? `<br><small style="color:#d97706;">💡 ${item.time_notes}</small>` : ''}`;
 
       return `
         <tr style="${item.isSkip ? 'opacity: 0.5; background: #f8fafc;' : ''}">
@@ -3052,10 +3109,11 @@ class YoidoreAdminApp {
         const existingRaw = existingStore?.raw_data || {};
         const existingSeasons = { ...(existingRaw.seasons || {}) };
 
-        // 該当シーズンの企画データを作成（勝手な固定値フォールバックを撤廃し、itemの値をそのまま正確に保存）
+        // 該当シーズンの企画データを作成（勝手な固定値フォールバックを撤廃し、itemの値をそのまま正確に保存・既存の運営店フラグは保持）
         existingSeasons[targetSeasonId] = {
           is_participating: true,
           is_coupon_target: Boolean(item.is_coupon_target),
+          is_organizer: Boolean(existingSeasons[targetSeasonId]?.is_organizer),
           plan_type: item.planType || '',
           set_name: item.set_name || '',
           set_content: item.set_content || '',
@@ -3069,10 +3127,13 @@ class YoidoreAdminApp {
           quest_charge: item.quest_charge || '',
           quest_notes: item.quest_notes || '',
           badge_sales_count: item.badge_sales_count || '',
-          days: item.days || '',
+          days: item.days || existingSeasons[targetSeasonId]?.days || '',
           hours: item.hours || '',
           time_notes: item.time_notes || '',
-          special_date: item.special_date || '',
+          special_date: item.special_date || existingSeasons[targetSeasonId]?.special_date || '',
+          available_dates: (!item.special_date && existingSeasons[targetSeasonId]?.available_dates)
+            ? existingSeasons[targetSeasonId].available_dates
+            : (item.available_dates || ''),
           takeout: item.takeout || ''
         };
 
@@ -3085,35 +3146,13 @@ class YoidoreAdminApp {
           category: item.category || '',
           style: item.style || '',
           type: item.yoidore_type || '',
-          takeout: item.takeout || '',
           catchphrase: item.catchphrase || '',
           payment: item.payment || '',
           map_url: item.map_url || '',
           insta_url: item.insta_url || '',
           photo_url: item.photo_url || '',
-          // 2層分離: シーズン別企画データ
-          seasons: existingSeasons,
-          // 互換用（アクティブシーズン時はトップレベルにも反映）
-          ...(isCurrentActive ? {
-            days: item.days || '',
-            hours: item.hours || '',
-            time_notes: item.time_notes || '',
-            special_date: item.special_date || '',
-            is_coupon_target: Boolean(item.is_coupon_target),
-            plan_type: item.planType || '',
-            set_name: item.set_name || '',
-            set_content: item.set_content || '',
-            set_price: item.set_price || '',
-            set_charge: item.set_charge || '',
-            set_limit: item.set_limit || '',
-            set_notes: item.set_notes || '',
-            quest_name: item.quest_name || '',
-            quest_content: item.quest_content || '',
-            quest_price: (item.quest_price !== undefined && item.quest_price !== null && item.quest_price !== '') ? item.quest_price : '',
-            quest_charge: item.quest_charge || '',
-            quest_notes: item.quest_notes || '',
-            badge_sales_count: item.badge_sales_count || ''
-          } : {})
+          // 2層分離: シーズン別企画データ（raw_data.seasons[targetSeasonId] に完全分離保持）
+          seasons: existingSeasons
         };
 
         const storePayload = {
@@ -3350,49 +3389,22 @@ class YoidoreAdminApp {
     if (goodsSettings) goodsSettings.style.display = isGoods ? 'block' : 'none';
   }
 
+  getSelectedSeasonObj() {
+    return (this.seasons && this.seasons.find(s => Number(s.id) === Number(this.selectedSeasonId))) || this.api?.currentSeason || {};
+  }
+
+  getStoreAvailableDates(store) {
+    if (!store || !this.api || typeof this.api.resolveStoreAvailableDates !== 'function') return [];
+    return this.api.resolveStoreAvailableDates(store, this.getSelectedSeasonObj());
+  }
+
   /**
-   * 店舗のイベント期間中における「実営業日数」を計算
+   * 店舗のイベント期間中における「実営業日数（提供日数）」を計算
    * @param {Object} store - 店舗オブジェクト
    * @returns {number} 実営業日数
    */
   getStoreEventDaysCount(store) {
-    if (!store) return 0;
-    const raw = store.raw_data || {};
-    const seasonInfo = (this.selectedSeasonId && raw.seasons?.[this.selectedSeasonId]) ? raw.seasons[this.selectedSeasonId] : {};
-    const season = (this.seasons && this.seasons.find(s => s.id === this.selectedSeasonId)) || this.api.currentSeason || {};
-
-    // ① 特定日（special_date）が設定されている場合
-    const sdStr = String(store.special_date || raw.special_date || seasonInfo.special_date || '').trim();
-    if (sdStr) {
-      const dates = sdStr.split(',').map(d => d.trim()).filter(Boolean);
-      return dates.length; // 1日設定なら 1、2日設定なら 2
-    }
-
-    // ② 曜日指定（days）の場合
-    const daysStr = String(store.days || raw.days || seasonInfo.days || '').trim();
-    const startDateStr = season.start_date;
-    const endDateStr = season.end_date;
-    if (!daysStr || !startDateStr || !endDateStr) return 0;
-
-    const targetDays = daysStr.split(',').map(d => d.trim()).filter(Boolean);
-    if (targetDays.length === 0) return 0;
-
-    const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
-    let count = 0;
-    const cur = this.parseLocalDate(startDateStr, false);
-    const end = this.parseLocalDate(endDateStr, true);
-    if (!cur || !end || isNaN(cur.getTime()) || isNaN(end.getTime())) return 0;
-
-    let loopGuard = 0;
-    while (cur <= end && loopGuard < 60) {
-      const dayName = dayNames[cur.getDay()];
-      if (targetDays.includes(dayName)) {
-        count++;
-      }
-      cur.setDate(cur.getDate() + 1);
-      loopGuard++;
-    }
-    return count;
+    return this.getStoreAvailableDates(store).length;
   }
 
   getAllStoresQuota() {
@@ -3813,7 +3825,7 @@ class YoidoreAdminApp {
           const tierIdNum = Number(tier.id);
           const isGoods = tier.reward_type === 'goods';
 
-          const matchingCoupons = userCoupons.filter(c => Number(c.reward_tier_id) === tierIdNum || (c.status && String(c.status).startsWith(`tier_${tierIdNum}_`)));
+          const matchingCoupons = userCoupons.filter(c => Number(c.reward_tier_id) === tierIdNum);
 
           if (matchingCoupons.length > 0) {
             const total = matchingCoupons.length;
@@ -4310,7 +4322,7 @@ class YoidoreAdminApp {
       const isGoods = tier.reward_type === 'goods';
       const reqVisits = tier.required_visits ?? tier.required_count ?? 0;
 
-      const matchingCoupons = userCoupons.filter(c => Number(c.reward_tier_id) === tierIdNum || (c.status && String(c.status).startsWith(`tier_${tierIdNum}_`)));
+      const matchingCoupons = userCoupons.filter(c => Number(c.reward_tier_id) === tierIdNum);
       const isUnlocked = matchingCoupons.length > 0;
 
       if (isUnlocked) {

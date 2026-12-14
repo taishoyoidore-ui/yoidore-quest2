@@ -1,24 +1,11 @@
 /**
- * 店舗が「現在、どれクエ提供時間内（曜日・時間）」かを動的に判定する関数
+ * 店舗が「現在、どれクエ提供時間内（提供日・時間）」かを動的に判定する関数
  * @param {Object} store 店舗データ
  * @param {Date} [now=new Date()] 判定基準日時
  * @returns {boolean}
  */
 function checkIsOpenToday(store, now = new Date()) {
   if (!store) return false;
-
-  // 特定日（限定日営業）の判定: 設定されている場合、本日が特定日のいずれかに一致しなければ即座に対象時間外(false)
-  const specialDate = String(store.special_date || store.specialDate || store.conditions?.special_date || store.conditions?.specialDate || '').trim();
-  if (specialDate) {
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    const nowDateStr = `${year}-${month}-${day}`;
-    const specialDates = specialDate.split(',').map(d => d.trim()).filter(Boolean);
-    if (specialDates.length > 0 && !specialDates.includes(nowDateStr)) {
-      return false;
-    }
-  }
 
   // イベント開催ステータスに応じた利用可能判定
   const activeSeason = window.questApi?.currentSeason;
@@ -27,7 +14,7 @@ function checkIsOpenToday(store, now = new Date()) {
     if (info) {
       if (info.isBeforeEvent) return false;
       if (info.isExpired) return false;
-      if (info.isCouponUsable) return true; // クーポン利用期間中は全参加店舗で利用可能
+      if (info.isCouponUsable) return store.isCouponTarget !== false; // クーポン利用期間中はクーポン取扱対象店舗のみ利用可能（特定日との依存関係なし）
       if (!info.isEventActive) return false;
     } else if (activeSeason.start_date && activeSeason.end_date) {
       const [sy, sm, sd] = String(activeSeason.start_date).split('T')[0].split('-').map(Number);
@@ -40,17 +27,18 @@ function checkIsOpenToday(store, now = new Date()) {
     }
   }
 
-  const rawDays = String(store.days || store.conditions?.days || '').trim();
+  // 1. 提供日リスト（YYYY-MM-DD配列）の解決
+  const availableDates = window.questApi ? window.questApi.resolveStoreAvailableDates(store, activeSeason) : [];
+  if (availableDates.length === 0) return false;
+
   const rawHours = String(store.hours || store.conditions?.hours || '').trim();
+  if (!rawHours) return false;
 
-  if (!rawDays || !rawHours) return false;
-
-  const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
-  const curDayIndex = now.getDay();
-  const curDayName = dayNames[curDayIndex];
-  
-  const yesterdayIndex = (curDayIndex + 6) % 7;
-  const yesterdayName = dayNames[yesterdayIndex];
+  const pad = n => String(n).padStart(2, '0');
+  const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const yestDate = new Date(now);
+  yestDate.setDate(yestDate.getDate() - 1);
+  const yesterdayStr = `${yestDate.getFullYear()}-${pad(yestDate.getMonth() + 1)}-${pad(yestDate.getDate())}`;
 
   // 全角数字・全角コロン等を半角に正規化
   const normalizeStr = (str) => {
@@ -60,54 +48,15 @@ function checkIsOpenToday(store, now = new Date()) {
       .replace(/[\s\u3000]+/g, ' ');
   };
 
-  const cleanDays = normalizeStr(rawDays);
   const cleanHours = normalizeStr(rawHours).replace(/[A-Za-z]{3}\s+[A-Za-z]{3}\s+\d{1,2}\s+1899\s*/gi, '').trim();
 
-  // 1. 曜日リストの解析
-  const parseAllowedDays = (daysStr) => {
-    if (!daysStr) return [];
-    if (daysStr.includes('全て') || daysStr.includes('全日') || daysStr.includes('毎日')) {
-      return [...dayNames];
-    }
-    
-    // "月〜金" や "月～金" などの範囲指定の展開
-    const rangeMatch = daysStr.match(/([日月火水木金土])\s*[〜～\-–—~]\s*([日月火水木金土])/);
-    const rangeDays = [];
-    if (rangeMatch) {
-      const startIdx = dayNames.indexOf(rangeMatch[1]);
-      const endIdx = dayNames.indexOf(rangeMatch[2]);
-      if (startIdx !== -1 && endIdx !== -1) {
-        let idx = startIdx;
-        while (true) {
-          rangeDays.push(dayNames[idx]);
-          if (idx === endIdx) break;
-          idx = (idx + 1) % 7;
-        }
-      }
-    }
-
-    const matchedDays = new Set(rangeDays);
-    for (const d of dayNames) {
-      const regex = new RegExp(`(?:^|[^日月火水木金土])${d}(?:曜日|曜|(?=[^日月火水木金土]|$))`);
-      if (regex.test(daysStr)) {
-        matchedDays.add(d);
-      }
-    }
-    return Array.from(matchedDays);
-  };
-
-  const allowedDays = parseAllowedDays(cleanDays);
-  if (allowedDays.length === 0) return false;
-
-  // 2. 営業時間帯の解析と判定
-  // 複数時間帯（カンマ、スラッシュ、改行、読点等で分割）
+  // 2. 営業時間帯の解析と判定（複数時間帯・深夜翌日跨ぎ対応）
   const timeSlots = cleanHours.split(/[,、/／\n\r]+/).map(s => s.trim()).filter(Boolean);
   if (timeSlots.length === 0) return false;
 
   const curMinutes = now.getHours() * 60 + now.getMinutes();
 
   for (const slot of timeSlots) {
-    // 例: "17:00〜23:00", "17時〜23時", "17:00 - 翌2:00", "17:00〜26:00", "17:00-02:00", "15:00:00〜22:30:00"
     const match = slot.match(/(翌)?\s*(\d{1,2})(?::(\d{2})|時(?:(\d{2})分?)?)?(?::\d{2})?\s*[〜～\-–—~]\s*(翌)?\s*(\d{1,2})(?::(\d{2})|時(?:(\d{2})分?)?)?(?::\d{2})?/);
     if (!match) continue;
 
@@ -129,18 +78,18 @@ function checkIsOpenToday(store, now = new Date()) {
     const isOvernight = endIsNext || endMinutes <= startMinutes;
 
     if (!isOvernight) {
-      if (allowedDays.includes(curDayName)) {
+      if (availableDates.includes(todayStr)) {
         if (curMinutes >= startMinutes && curMinutes < endMinutes) {
           return true;
         }
       }
     } else {
       if (curMinutes >= startMinutes) {
-        if (allowedDays.includes(curDayName)) {
+        if (availableDates.includes(todayStr)) {
           return true;
         }
       } else if (curMinutes < endMinutes) {
-        if (allowedDays.includes(yesterdayName)) {
+        if (availableDates.includes(yesterdayStr)) {
           return true;
         }
       }
@@ -169,22 +118,11 @@ function getStoreStatusBadge(store) {
       return { badgeClass: 'status-ended', text: '全期間終了' };
     }
 
-    // 特定日店舗は、特定日以外はクーポン利用期間中であっても時間外とする
-    const specialDate = String(store?.special_date || store?.specialDate || store?.conditions?.special_date || store?.conditions?.specialDate || '').trim();
-    if (specialDate) {
-      const now = new Date();
-      const year = now.getFullYear();
-      const month = String(now.getMonth() + 1).padStart(2, '0');
-      const day = String(now.getDate()).padStart(2, '0');
-      const nowDateStr = `${year}-${month}-${day}`;
-      const specialDates = specialDate.split(',').map(d => d.trim()).filter(Boolean);
-      if (specialDates.length > 0 && !specialDates.includes(nowDateStr)) {
-        return { badgeClass: 'status-closed', text: 'どれクエ対象時間外' };
-      }
-    }
-
     if (info.isCouponUsable) {
-      return { badgeClass: 'status-coupon', text: 'クーポン利用可能' };
+      if (store && store.isCouponTarget !== false) {
+        return { badgeClass: 'status-coupon', text: 'クーポン利用可能' };
+      }
+      return { badgeClass: 'status-closed', text: 'クーポン対象外' };
     }
   }
   // isEventActive または statusInfo未定義時
@@ -399,50 +337,22 @@ class YoidoreQuestApp {
     return String(dStr);
   }
 
-  // 店舗のイベント期間中における「実営業日数」を計算
-  getStoreEventDaysCount(store, season = window.questApi?.currentSeason) {
-    if (!store) return 0;
-    const raw = store.raw_data || {};
-    const seasonInfo = (season?.id && raw.seasons?.[season.id]) ? raw.seasons[season.id] : {};
-
-    // ① 特定日（special_date）が設定されている場合
-    const sdStr = String(store.special_date || raw.special_date || seasonInfo.special_date || '').trim();
-    if (sdStr) {
-      const dates = sdStr.split(',').map(d => d.trim()).filter(Boolean);
-      return dates.length;
+  // 店舗のイベント期間中における提供日配列（YYYY-MM-DD）を取得
+  getStoreAvailableDates(store, season = window.questApi?.currentSeason) {
+    if (!store) return [];
+    if (window.questApi && typeof window.questApi.resolveStoreAvailableDates === 'function') {
+      return window.questApi.resolveStoreAvailableDates(store, season);
     }
-
-    // ② 曜日指定（days）の場合
-    const daysStr = String(store.days || raw.days || seasonInfo.days || '').trim();
-    const startDateStr = season?.start_date;
-    const endDateStr = season?.end_date;
-    if (!daysStr || !startDateStr || !endDateStr) return 0;
-
-    const targetDays = daysStr.split(',').map(d => d.trim()).filter(Boolean);
-    if (targetDays.length === 0) return 0;
-
-    const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
-    let count = 0;
-    const [sy, sm, sd] = String(startDateStr).split('T')[0].split('-').map(Number);
-    const [ey, em, ed] = String(endDateStr).split('T')[0].split('-').map(Number);
-    const cur = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
-    const end = new Date(ey, em - 1, ed, 23, 59, 59, 999);
-    if (isNaN(cur.getTime()) || isNaN(end.getTime())) return 0;
-
-    let loopGuard = 0;
-    while (cur <= end && loopGuard < 60) {
-      const dayName = dayNames[cur.getDay()];
-      if (targetDays.includes(dayName)) {
-        count++;
-      }
-      cur.setDate(cur.getDate() + 1);
-      loopGuard++;
-    }
-    return count;
+    return [];
   }
 
-  // 獲得特典マイルストーン段階数（unlockedTierCount）から勇者称号・レベルデータを取得 (reward_tiers 連動)
-  getHeroTitleForTierCount(unlockedTierCount = 0) {
+  // 店舗のイベント期間中における「実営業日数（提供日数）」を計算
+  getStoreEventDaysCount(store, season = window.questApi?.currentSeason) {
+    return this.getStoreAvailableDates(store, season).length;
+  }
+
+  // 獲得済み特典ティア配列（または獲得段階数）から勇者称号・レベルデータを取得 (reward_tiers 連動)
+  getHeroTitleForTierCount(unlockedTiersOrCount = []) {
     const activeSeason = window.questApi?.currentSeason || {};
     const activeSeasonId = activeSeason.id || 2;
     const rewardTiers = (window.questApi && window.questApi.rewardTiers && window.questApi.rewardTiers.length > 0)
@@ -453,10 +363,12 @@ class YoidoreQuestApp {
     const sortedTiers = [...rewardTiers].sort((a, b) => (Number(a.required_visits) || 0) - (Number(b.required_visits) || 0));
 
     // レベル計算:
-    // 未達成ならLv.1、マイルストーン達成時は直近達成した特典の「必要来店店舗数」がそのままLv値（5軒達成でLv.5、20軒達成でLv.20等）となる
-    const count = Math.max(0, Number(unlockedTierCount) || 0);
+    // 未達成ならLv.1、マイルストーン達成時は獲得した最高位特典の「必要来店店舗数」がそのままLv値（5軒達成でLv.5、20軒達成でLv.20等）となる
+    const unlockedTiers = Array.isArray(unlockedTiersOrCount)
+      ? [...unlockedTiersOrCount].sort((a, b) => (Number(a.required_visits) || 0) - (Number(b.required_visits) || 0))
+      : sortedTiers.slice(0, Math.max(0, Number(unlockedTiersOrCount) || 0));
 
-    if (count === 0) {
+    if (unlockedTiers.length === 0) {
       const initTitle = (activeSeason.initial_hero_title && typeof activeSeason.initial_hero_title === 'string')
         ? activeSeason.initial_hero_title.trim()
         : '';
@@ -469,22 +381,17 @@ class YoidoreQuestApp {
       };
     }
 
-    // 達成済み特典（1〜count番目まで）
-    const unlockedTiers = sortedTiers.slice(0, count);
     const highestUnlockedTier = unlockedTiers[unlockedTiers.length - 1];
 
     // 全店制覇（最高特典）達成時のレベル表記は数字ではなく「MAX」
     const isAllStores = Boolean(
       highestUnlockedTier && (
         highestUnlockedTier.is_all_stores ||
-        /全店|全軒|全件/.test(highestUnlockedTier.title || '') ||
-        count >= sortedTiers.length
+        /全店|全軒|全件/.test(highestUnlockedTier.title || '')
       )
     );
     // 件数とレベル数字の完全連動（例: 5軒ならLv.5、20軒ならLv.20、全店制覇ならLv.MAX）
-    const currentLv = isAllStores ? 'MAX' : ((highestUnlockedTier && highestUnlockedTier.required_visits) 
-      ? Number(highestUnlockedTier.required_visits) 
-      : (1 + count));
+    const currentLv = isAllStores ? 'MAX' : (Number(highestUnlockedTier?.required_visits) || 1);
 
     // 達成した最高位特典のDB登録称号をそのまま反映（未設定時は空文字。プログラムによる過剰な推測補完は行わない）
     const activeTitle = (highestUnlockedTier?.hero_title && typeof highestUnlockedTier.hero_title === 'string')
@@ -607,11 +514,9 @@ class YoidoreQuestApp {
           window.STORES_DATA = stores;
         }
 
-        // 特典設定・称号・来店履歴・クーポン履歴・グッズ引換状況を並列取得
+        // 特典設定・クーポン履歴・グッズ引換状況を並列取得
         await Promise.all([
           window.questApi.getRewardTiers(),
-          window.questApi.getHeroTitles(),
-          window.questApi.getUserVisits(),
           window.questApi.getUserCoupons(),
           window.questApi.getGoodsRedemptionCounts()
         ]);
@@ -1070,6 +975,10 @@ class YoidoreQuestApp {
     });
 
     // ナビゲーションバー
+    const navMapBtn = document.getElementById('nav-btn-map');
+    if (navMapBtn && window.APP_CONFIG?.mapUrl) {
+      navMapBtn.href = window.APP_CONFIG.mapUrl;
+    }
     const navItems = document.querySelectorAll('.nav-item');
     if (window.debugLog) window.debugLog('ナビゲーション登録件数: ' + navItems.length);
 
@@ -1088,7 +997,8 @@ class YoidoreQuestApp {
         if (targetView === 'map' || item.id === 'nav-btn-map') {
           e.preventDefault();
           this.playSelectSE();
-          window.open('https://maps.app.goo.gl/SqskFzoxuso7NwwL8', '_blank');
+          const mapUrl = window.APP_CONFIG?.mapUrl || 'https://maps.app.goo.gl/SqskFzoxuso7NwwL8';
+          window.open(mapUrl, '_blank');
           return;
         }
 
@@ -1276,7 +1186,8 @@ class YoidoreQuestApp {
    * ------------------------------------------------------------------------ */
   navigateTo(view, extraData = null, isPopState = false) {
     if (view === 'map') {
-      window.open('https://maps.app.goo.gl/SqskFzoxuso7NwwL8', '_blank');
+      const mapUrl = window.APP_CONFIG?.mapUrl || 'https://maps.app.goo.gl/SqskFzoxuso7NwwL8';
+      window.open(mapUrl, '_blank');
       return;
     }
 
@@ -1365,7 +1276,7 @@ class YoidoreQuestApp {
 
   // アプリ共通フッターバージョン表示HTML
   getFooterVersionHTML() {
-    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.11.11.02';
+    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.14.03';
     return `
       <div class="app-footer-version">
         <div>大正酔いどれクエスト 公式ガイド</div>
@@ -1425,13 +1336,6 @@ class YoidoreQuestApp {
   }
 
   /* ------------------------------------------------------------------------
-   * 開催ステータス告知バナー生成（メッセージウィンドウへ統合のため空返却）
-   * ------------------------------------------------------------------------ */
-  getSeasonBannerHTML() {
-    return '';
-  }
-
-  /* ------------------------------------------------------------------------
    * 開催ステータスに応じた店舗バッジ取得
    * ------------------------------------------------------------------------ */
   getStoreStatusBadge(store) {
@@ -1447,13 +1351,13 @@ class YoidoreQuestApp {
     const takeoutCount = allStores.filter(s => s.isTakeout).length;
     const openCount = allStores.filter(s => s.isOpenToday).length;
     const questCount = allStores.filter(s => s.isQuestActive).length;
-    const totalCount = allStores.length;
     const areaCount = this.getAreas().length;
     const catCount = this.getCategories().length;
     const styleCount = this.getStyles().length;
     const typeCount = this.getTypes().length;
 
     const currentSeason = (window.questApi && window.questApi.currentSeason) || {};
+    const overviewText = (currentSeason.overview || '').trim();
     const guideSteps = (currentSeason.guide_steps && Array.isArray(currentSeason.guide_steps) && currentSeason.guide_steps.length > 0) ? currentSeason.guide_steps : [];
     const rulesNotes = currentSeason.rules_notes || '';
 
@@ -1555,6 +1459,12 @@ class YoidoreQuestApp {
           <span>📜 冒険の心得</span>
         </div>
         <div style="padding:10px 6px 8px; display:flex; flex-direction:column; gap:12px;">
+          ${overviewText ? `
+            <div class="guide-overview-box" style="background:rgba(15, 23, 42, 0.75); border:1px solid rgba(250, 204, 21, 0.35); border-radius:6px; padding:10px 12px; font-size:13px; line-height:1.65; color:#f8fafc;">
+              ${this.escapeHtml(overviewText).replace(/\n/g, '<br>')}
+            </div>
+          ` : ''}
+
           ${guideSteps.length > 0 ? guideSteps.map((st, idx) => `
             <div class="guide-step-card">
               <div class="guide-step-header">
@@ -1563,7 +1473,7 @@ class YoidoreQuestApp {
               </div>
               <div class="guide-step-desc">${this.escapeHtml(st.desc || '')}</div>
             </div>
-          `).join('') : '<div style="padding:12px; text-align:center; color:#94a3b8; font-size:13px;">冒険の心得はまだ登録されていません</div>'}
+          `).join('') : (!overviewText && !rulesNotes ? '<div style="padding:12px; text-align:center; color:#94a3b8; font-size:13px;">冒険の心得はまだ登録されていません</div>' : '')}
 
           ${rulesNotes ? `
             <div class="guide-rules-box">
@@ -1630,7 +1540,6 @@ class YoidoreQuestApp {
 
     // メモリ上のキャッシュデータから即時同期レンダリング (0ms)
     const seasonStores = this.getStores(seasonId);
-    const seasonVisits = window.questApi?.visits || [];
     const seasonRewardTiers = (window.questApi?.rewardTiers && window.questApi.rewardTiers.length > 0)
       ? window.questApi.rewardTiers 
       : [];
@@ -1638,9 +1547,7 @@ class YoidoreQuestApp {
 
     // 参加店舗のみを対象とする
     const stores = (seasonStores || []).filter(s => s.is_participating !== false);
-    const totalStores = stores.length;
     const targetStoresCount = stores.filter(s => s.isCouponTarget !== false).length;
-    const visits = seasonVisits || [];
     const userCoupons = seasonCoupons || [];
     const rewardTiers = seasonRewardTiers;
 
@@ -1648,8 +1555,8 @@ class YoidoreQuestApp {
     const unlockedTiers = rewardTiers.filter(t => userCoupons.some(c => Number(c.reward_tier_id) === Number(t.id) || (t.reward_type === 'goods' && (c.goods_name === t.goods_name || c.goods_name === t.title))));
     const unlockedTierCount = unlockedTiers.length;
 
-    // 称号・レベル計算 (特典マイルストーン達成段階連動)
-    const matchedHero = this.getHeroTitleForTierCount(unlockedTierCount);
+    // 称号・レベル計算 (獲得済み特典マイルストーン配列から直接最高位を参照)
+    const matchedHero = this.getHeroTitleForTierCount(unlockedTiers);
     const heroTitle = matchedHero.title || '';
     const heroLv = matchedHero.level || 1;
     const heroColor = matchedHero.badge_color || '#facc15';
@@ -2101,19 +2008,16 @@ class YoidoreQuestApp {
     this._isQuestBookSyncing = true;
     try {
       const prevCouponsSign = (window.questApi.userCoupons || []).map(c => `${c.id}:${c.status}:${c.store_id || ''}:${c.used_at || ''}`).join('|');
-      const prevVisitsLen = (window.questApi.visits || []).length;
       const prevGoodsCountsSign = JSON.stringify(window.questApi.goodsRedemptionCounts || {});
       await Promise.all([
         window.questApi.getRewardTiers(seasonId),
         window.questApi.getUserCoupons(seasonId),
-        window.questApi.getUserVisits(seasonId),
         window.questApi.getGoodsRedemptionCounts(seasonId)
       ]);
       const newCouponsSign = (window.questApi.userCoupons || []).map(c => `${c.id}:${c.status}:${c.store_id || ''}:${c.used_at || ''}`).join('|');
-      const newVisitsLen = (window.questApi.visits || []).length;
       const newGoodsCountsSign = JSON.stringify(window.questApi.goodsRedemptionCounts || {});
       // ユーザーがまだ冒険の書画面を表示していて、データに変更があった場合のみ再描画
-      if (this.currentView === 'quest-book' && (prevCouponsSign !== newCouponsSign || prevVisitsLen !== newVisitsLen || prevGoodsCountsSign !== newGoodsCountsSign)) {
+      if (this.currentView === 'quest-book' && (prevCouponsSign !== newCouponsSign || prevGoodsCountsSign !== newGoodsCountsSign)) {
         const container = document.getElementById('view-container');
         if (container) {
           this.renderQuestBookView(container);
@@ -2667,9 +2571,14 @@ class YoidoreQuestApp {
 
         // 引換直前の最新在庫・停止状態チェック（直前の同時引換・手動停止ダブルガード）
         try {
-          const freshCounts = await window.questApi.getGoodsRedemptionCounts(targetSeasonId);
-          const freshUsed = Number(freshCounts?.[tier.id] || freshCounts?.[tier.goods_name] || 0);
-          if (Boolean(tier.is_stock_out) || (stockLimit !== null && stockLimit > 0 && freshUsed >= stockLimit)) {
+          const [freshCounts, freshTiers] = await Promise.all([
+            window.questApi.getGoodsRedemptionCounts(targetSeasonId),
+            window.questApi.getRewardTiers(targetSeasonId)
+          ]);
+          const latestTier = (freshTiers || []).find(t => Number(t.id) === Number(tier.id)) || tier;
+          const latestStockLimit = (latestTier.stock_limit !== undefined && latestTier.stock_limit !== null && latestTier.stock_limit !== '') ? Number(latestTier.stock_limit) : null;
+          const freshUsed = Number(freshCounts?.[tier.id] || freshCounts?.[latestTier.goods_name] || freshCounts?.[tier.goods_name] || 0);
+          if (Boolean(latestTier.is_stock_out) || (latestStockLimit !== null && latestStockLimit > 0 && freshUsed >= latestStockLimit)) {
             alert('申し訳ありません。規定数量に達したため、直前に配布終了となりました。');
             overlay.remove();
             this.render();
@@ -3108,8 +3017,7 @@ class YoidoreQuestApp {
       ? window.questApi.rewardTiers.filter(t => Number(t.season_id) === Number(activeSeasonId))
       : [];
     const unlockedTiers = rewardTiers.filter(t => userCoupons.some(c => Number(c.reward_tier_id) === Number(t.id) || (t.reward_type === 'goods' && (c.goods_name === t.goods_name || c.goods_name === t.title))));
-    const unlockedTierCount = unlockedTiers.length;
-    const heroData = this.getHeroTitleForTierCount(unlockedTierCount);
+    const heroData = this.getHeroTitleForTierCount(unlockedTiers);
 
     // メッセージテキスト配列の構築（称号は「手に入れた」、達成特典は「受け取った」に統一）
     const lines = [
@@ -3776,9 +3684,7 @@ class YoidoreQuestApp {
     ).join('');
 
     const typesList = this.getTypes();
-    const OFFICIAL_TYPE_NAMES = ['サク飲み', '腹ごしらえ', 'ひと休み', '昼飲み', '夜遊び'];
-    const allTypes = Array.from(new Set([...OFFICIAL_TYPE_NAMES, ...typesList]));
-    const typeOptions = ['ALL', ...allTypes].map(t => 
+    const typeOptions = ['ALL', ...typesList].map(t => 
       `<option value="${t}" ${this.filters.type === t ? 'selected' : ''}>${t === 'ALL' ? '全酔いどれタイプ' : t}</option>`
     ).join('');
 
@@ -3958,10 +3864,10 @@ class YoidoreQuestApp {
 
           <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:8px; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.15);">
             ${(() => {
-              if (!store.special_date) return '';
-              const sds = store.special_date.split(',').map(d => d.trim()).filter(Boolean);
-              if (sds.length === 1) return `<span class="tag" style="background:#7f1d1d; color:#fca5a5; border-color:#ef4444; font-weight:bold;">${sds[0]}限定</span>`;
-              return `<span class="tag" style="background:#7f1d1d; color:#fca5a5; border-color:#ef4444; font-weight:bold;">特定日限定 (${sds.length}日間)</span>`;
+              const availDates = this.getStoreAvailableDates(store);
+              if (availDates.length !== 1) return '';
+              const shortLabel = this.formatShortDateWithDay(availDates[0]) || availDates[0];
+              return `<span class="tag" style="background:#7f1d1d; color:#fca5a5; border-color:#ef4444; font-weight:bold;">${this.escapeHtml(shortLabel)}限定</span>`;
             })()}
             ${store.isOrganizer ? `<span class="tag" style="background:#1e3a8a; color:#93c5fd; border-color:#3b82f6;">運営店</span>` : ''}
             ${store.area ? `<span class="tag tag-area">${store.area}</span>` : ''}
@@ -4149,22 +4055,14 @@ class YoidoreQuestApp {
       special_date: store.special_date
     };
 
-    const specialDateStr = String(store.special_date || store.specialDate || conditions.special_date || conditions.specialDate || '').trim();
-    let formattedSpecialDate = '';
-    if (specialDateStr) {
-      const dates = specialDateStr.split(',').map(d => d.trim()).filter(Boolean);
-      formattedSpecialDate = dates.map(d => {
-        const m = d.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-        if (m) {
-          const dObj = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
-          const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
-          return `${parseInt(m[1], 10)}年${parseInt(m[2], 10)}月${parseInt(m[3], 10)}日(${dayNames[dObj.getDay()]})`;
-        }
-        return d;
-      }).join('、');
-    }
-
-    const isExcludedFromAllStores = (this.getStoreEventDaysCount(store, activeSeason) === 1);
+    const seasonDates = window.questApi ? window.questApi.getSeasonDateList(activeSeason) : [];
+    const availDates = this.getStoreAvailableDates(store, activeSeason);
+    const availSet = new Set(availDates);
+    const calendarDates = seasonDates.length > 0 ? seasonDates : availDates;
+    const isAllSeasonDays = seasonDates.length > 0 && availDates.length >= seasonDates.length;
+    const isOneDayOnly = availDates.length === 1;
+    const oneDayShortLabel = isOneDayOnly ? (this.formatShortDateWithDay(availDates[0]) || availDates[0]) : '';
+    const isExcludedFromAllStores = isOneDayOnly;
 
     const paymentMethods = Array.isArray(store.paymentMethods) && store.paymentMethods.length > 0
       ? store.paymentMethods
@@ -4188,7 +4086,7 @@ class YoidoreQuestApp {
           </div>
 
           <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:10px;">
-            ${formattedSpecialDate ? `<span class="tag" style="background:#7f1d1d; color:#fca5a5; border-color:#ef4444; font-weight:bold;">${formattedSpecialDate}限定</span>` : ''}
+            ${isOneDayOnly ? `<span class="tag" style="background:#7f1d1d; color:#fca5a5; border-color:#ef4444; font-weight:bold;">${this.escapeHtml(oneDayShortLabel)}限定</span>` : ''}
             ${store.isOrganizer ? `<span class="tag" style="background:#1e3a8a; color:#93c5fd; border-color:#3b82f6;">運営店</span>` : ''}
             ${store.area ? `<span class="tag tag-area">${store.area}</span>` : ''}
             ${store.category ? `<span class="tag">${store.category}</span>` : ''}
@@ -4227,22 +4125,44 @@ class YoidoreQuestApp {
           <div class="rpg-window-header">
             <span>⏰ どれクエ対象時間</span>
           </div>
-          <table class="info-table">
-            ${(conditions.days || formattedSpecialDate) ? `
-              <tr>
-                <th>提供日</th>
-                <td>
-                  <strong style="color:#ffffff;">${conditions.days || formattedSpecialDate}</strong>
-                  ${formattedSpecialDate ? `
-                    <div style="margin-top:4px;">
-                      <span class="tag" style="background:#7f1d1d; color:#fca5a5; border-color:#ef4444; font-size:12px; font-weight:bold;">
-                        ${formattedSpecialDate} のみ営業
-                      </span>
+          ${calendarDates.length > 0 ? `
+            <div class="service-dates-calendar-box" style="padding: 8px 6px 10px; border-bottom: 1px dashed rgba(255,255,255,0.18); margin-bottom: 4px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                <span style="font-size:13px; color:var(--text-yellow, #ffd700); font-weight:bold;">📅 提供日</span>
+                ${isAllSeasonDays ? `
+                  <span style="font-size:12px; color:#4ade80; font-weight:bold;">🟢 期間中 毎日提供（全${calendarDates.length}日間）</span>
+                ` : (isOneDayOnly ? `
+                  <span style="font-size:11.5px; color:#fca5a5; background:#7f1d1d; border:1px solid #ef4444; padding:1px 7px; border-radius:4px; font-weight:bold;">🔴 ${this.escapeHtml(oneDayShortLabel)} のみ限定提供</span>
+                ` : `
+                  <span style="font-size:12px; color:#fde047; font-weight:bold;">🟡 指定日のみ提供（計${availDates.length}日間）</span>
+                `)}
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(5, 1fr); gap:5px;">
+                ${calendarDates.map(dStr => {
+                  const isOpenDay = availSet.has(dStr);
+                  const parts = String(dStr).split('T')[0].split('-');
+                  const m = parts.length >= 3 ? parseInt(parts[1], 10) : '';
+                  const d = parts.length >= 3 ? parseInt(parts[2], 10) : dStr;
+                  const dtObj = parts.length >= 3 ? new Date(parseInt(parts[0], 10), m - 1, d) : null;
+                  const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+                  const wName = (dtObj && !isNaN(dtObj.getTime())) ? dayNames[dtObj.getDay()] : '';
+                  const wColor = !isOpenDay ? '#64748b' : (wName === '日' ? '#fca5a5' : (wName === '土' ? '#93c5fd' : '#fde047'));
+                  return isOpenDay ? `
+                    <div style="background:rgba(234, 179, 8, 0.18); border:1px solid #eab308; border-radius:5px; padding:4px 2px; text-align:center; box-shadow:0 0 6px rgba(234,179,8,0.2);">
+                      <div style="font-size:12px; font-weight:bold; color:#ffffff; line-height:1.2;">${m}/${d}</div>
+                      <div style="font-size:10px; font-weight:bold; color:${wColor}; line-height:1.15; margin-top:1px;">(${wName})</div>
                     </div>
-                  ` : ''}
-                </td>
-              </tr>
-            ` : ''}
+                  ` : `
+                    <div style="background:rgba(15, 23, 42, 0.35); border:1px dashed #334155; border-radius:5px; padding:4px 2px; text-align:center; opacity:0.38;">
+                      <div style="font-size:12px; color:#64748b; line-height:1.2;">${m}/${d}</div>
+                      <div style="font-size:10px; color:#64748b; line-height:1.15; margin-top:1px;">(${wName})</div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+          <table class="info-table">
             ${conditions.hours ? `
               <tr>
                 <th>提供時間</th>

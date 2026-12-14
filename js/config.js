@@ -4,11 +4,14 @@
 
 const APP_CONFIG = {
   // システム共通バージョン番号（バックオフィス＆アプリ全体で連動）
-  version: 'v2026.11.11.02',
+  version: 'v2026.12.14.03',
 
   // テスト機能フラグ（QR読取画面のワンタップ達成ボタン＆実績リセットボタンの表示）
   // ※本番運用時はここを false に設定することで、画面上のテスト機能が一括非表示になります（URLに ?test=true を付ければ管理者のみ利用可能）
   testMode: false,
+
+  // エリアマップ（Googleマイマップ）URL
+  mapUrl: 'https://maps.app.goo.gl/SqskFzoxuso7NwwL8',
 
   // Supabase 接続設定
   supabase: {

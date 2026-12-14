@@ -12,7 +12,7 @@
 
   <link rel="icon" href="assets/banner.png">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="css/admin.css?v=20261111_02">
+  <link rel="stylesheet" href="css/admin.css?v=20261214_03">
   <!-- Supabase JS Client for Auth -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- SheetJS for Excel Import -->
@@ -76,7 +76,7 @@
         </button>
       </form>
       <div style="font-size: 11px; color: #94a3b8; text-align: center; margin-top: 14px;">
-        システムバージョン: <strong class="app-version-text">v2026.11.11.02</strong>
+        システムバージョン: <strong class="app-version-text">v2026.12.14.03</strong>
       </div>
     </div>
   </div>
@@ -137,7 +137,7 @@
           <span id="admin-user-email">管理者</span>
         </div>
         <div style="font-size: 11px; color: #94a3b8; text-align: center; margin-bottom: 6px;">
-          システムバージョン: <strong class="app-version-text">v2026.11.11.02</strong>
+          システムバージョン: <strong class="app-version-text">v2026.12.14.03</strong>
         </div>
         <button class="btn btn-outline-danger btn-sm btn-block" onclick="window.adminApp.handleLogout()">
           <i class="fa-solid fa-arrow-right-from-bracket"></i> ログアウト
@@ -165,13 +165,13 @@
         </div>
         <div class="header-right">
           <span class="badge" style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; font-size:11px; padding:3px 8px; font-weight:bold;">
-            <i class="fa-solid fa-code-branch"></i> <span class="app-version-text">v2026.11.11.02</span>
+            <i class="fa-solid fa-code-branch"></i> <span class="app-version-text">v2026.12.14.03</span>
           </span>
           <span id="last-sync-time" class="text-muted"><i class="fa-solid fa-arrows-rotate fa-spin"></i> 同期中...</span>
           <button class="btn btn-secondary btn-sm" onclick="window.adminApp.refreshData()">
             <i class="fa-solid fa-rotate"></i> 最新データ更新
           </button>
-          <a href="index.html?v=20261111_02" target="_blank" class="btn btn-outline btn-sm">
+          <a href="index.html?v=20261214_03" target="_blank" class="btn btn-outline btn-sm">
             <i class="fa-solid fa-up-right-from-square"></i> アプリ実機表示
           </a>
         </div>
@@ -196,7 +196,7 @@
             <div class="kpi-card">
               <div class="kpi-icon icon-blue"><i class="fa-solid fa-users"></i></div>
               <div class="kpi-info">
-                <div class="kpi-label">今期参加者数 (LINE)</div>
+                <div class="kpi-label">参加者総数 (LINE)</div>
                 <div class="kpi-value" id="kpi-users-count">-</div>
               </div>
             </div>
@@ -478,31 +478,41 @@
         <!-- 3. 店舗マスター管理タブ -->
         <section id="tab-stores" class="tab-pane">
           <div class="card">
-            <!-- 1. スリムサマリーストリップ（5大KPIピル型バッジ・クリックでクイック絞り込み） -->
+            <!-- 1. スリムサマリーストリップ（KPIピル型バッジ・クリックでクイック絞り込み） -->
             <div class="store-summary-strip">
-              <div class="summary-pill active" id="kpi-pill-store-total" onclick="window.adminApp.quickFilterStores('all')" title="全店舗を表示">
+              <div class="summary-pill active" id="kpi-pill-store-all" onclick="window.adminApp.quickFilterStores('all')" title="不参加を含む全登録店舗を表示">
+                <i class="fa-solid fa-layer-group" style="color: #475569;"></i>
+                <span>全登録:</span> <strong id="store-kpi-all">-</strong>
+              </div>
+
+              <div class="summary-pill" id="kpi-pill-store-total" onclick="window.adminApp.quickFilterStores('participating')" title="今期参加店舗のみ絞り込み">
                 <i class="fa-solid fa-store" style="color: #0284c7;"></i>
                 <span>参加店舗数:</span> <strong id="store-kpi-total">-</strong>
               </div>
 
-              <div class="summary-pill" id="kpi-pill-store-organizer" onclick="window.adminApp.quickFilterStores('organizer')" title="運営店のみ絞り込み">
+              <div class="summary-pill" id="kpi-pill-store-organizer" onclick="window.adminApp.quickFilterStores('organizer')" title="参加中の運営店のみ絞り込み">
                 <i class="fa-solid fa-crown" style="color: #1d4ed8;"></i>
                 <span>運営店:</span> <strong id="store-kpi-organizer">-</strong>
               </div>
 
-              <div class="summary-pill" id="kpi-pill-store-set" onclick="window.adminApp.quickFilterStores('set')" title="セット提供店のみ絞り込み">
+              <div class="summary-pill" id="kpi-pill-store-set" onclick="window.adminApp.quickFilterStores('set')" title="参加中のセット提供店のみ絞り込み">
                 <i class="fa-solid fa-wine-glass" style="color: #b45309;"></i>
                 <span>セット提供:</span> <strong id="store-kpi-set">-</strong>
               </div>
 
-              <div class="summary-pill" id="kpi-pill-store-quest" onclick="window.adminApp.quickFilterStores('quest')" title="お遊びゲーム提供店のみ絞り込み">
+              <div class="summary-pill" id="kpi-pill-store-quest" onclick="window.adminApp.quickFilterStores('quest')" title="参加中のお遊びゲーム提供店のみ絞り込み">
                 <i class="fa-solid fa-dice" style="color: #7e22ce;"></i>
                 <span>お遊びゲーム提供:</span> <strong id="store-kpi-quest">-</strong>
               </div>
 
-              <div class="summary-pill" id="kpi-pill-store-coupon" onclick="window.adminApp.quickFilterStores('coupon')" title="クーポン対象店のみ絞り込み">
+              <div class="summary-pill" id="kpi-pill-store-coupon" onclick="window.adminApp.quickFilterStores('coupon')" title="参加中のクーポン対象店のみ絞り込み">
                 <i class="fa-solid fa-ticket" style="color: #15803d;"></i>
                 <span>クーポン取扱:</span> <strong id="store-kpi-coupon">-</strong>
+              </div>
+
+              <div class="summary-pill" id="kpi-pill-store-non-participating" onclick="window.adminApp.quickFilterStores('non_participating')" title="今期不参加の店舗のみ絞り込み">
+                <i class="fa-solid fa-ban" style="color: #64748b;"></i>
+                <span>不参加:</span> <strong id="store-kpi-non-participating">-</strong>
               </div>
             </div>
 
@@ -513,6 +523,11 @@
                   <i class="fa-solid fa-magnifying-glass"></i>
                   <input type="text" id="store-search" placeholder="店舗名・ID・エリア・セット内容等で検索..." oninput="window.adminApp.filterStores()">
                 </div>
+                <select id="participating-filter" class="form-select-sm" onchange="window.adminApp.filterStores()">
+                  <option value="">参加状態: すべて</option>
+                  <option value="true">参加中のみ</option>
+                  <option value="false">不参加のみ</option>
+                </select>
                 <select id="area-filter" class="form-select-sm" onchange="window.adminApp.filterStores()">
                   <option value="">エリア: すべて</option>
                 </select>
@@ -677,7 +692,7 @@
                 <div class="form-group">
                   <label>イベント概要・プロローグ</label>
                   <textarea id="edit-season-overview" class="form-control" rows="3" placeholder="大正区全域に広がる33の個性豊かな酒場をめぐるハシゴ酒RPG！..."></textarea>
-                  <small class="text-muted">アプリ案内所のトップカードに表示されます。</small>
+                  <small class="text-muted">スタート画面のオープニングデモおよびアプリ案内所の「冒険の心得」枠に表示されます。</small>
                 </div>
 
                 <div class="form-group">
@@ -690,8 +705,8 @@
                     </div>
                     <div>
                       <div style="font-size: 12px; font-weight: bold; color: #334155; margin-bottom: 4px;">📱 其の二</div>
-                      <input type="text" id="edit-season-step2-title" class="form-control mb-1" placeholder="タイトル（例: 冒険の書に刻印せよ）">
-                      <input type="text" id="edit-season-step2-desc" class="form-control" placeholder="説明文（例: 店内に設置された秘伝のQRコードをカメラで読み取り、制覇スタンプをGET！）">
+                      <input type="text" id="edit-season-step2-title" class="form-control mb-1" placeholder="タイトル（例: 店主のサインを集めよ）">
+                      <input type="text" id="edit-season-step2-desc" class="form-control" placeholder="説明文（例: 紙の冒険の書に店主から手書きサインをもらい、規定軒数に達したら運営店で達成QRを読み取ろう！）">
                     </div>
                     <div>
                       <div style="font-size: 12px; font-weight: bold; color: #334155; margin-bottom: 4px;">🎁 其の三</div>
@@ -704,7 +719,7 @@
                 <div class="form-group">
                   <label>冒険の心得（注意事項・ルール）</label>
                   <textarea id="edit-season-rules" class="form-control" rows="3" placeholder="・飲酒運転および未成年者の飲酒は法律で固く禁じられています。&#10;・お水（チェイサー）を挟みつつ、無理のないペースでハシゴ酒をお楽しみください。"></textarea>
-                  <small class="text-muted">アプリ案内所のアコーディオン内に表示されます。</small>
+                  <small class="text-muted">アプリ案内所の「冒険の心得」枠内に常時表示されます。</small>
                 </div>
 
                 <button type="submit" class="btn btn-primary mt-2">
@@ -1033,7 +1048,7 @@
 
           <div class="grid-3col">
             <div class="form-group">
-              <label>エリア <span class="required">*</span></label>
+              <label>エリア</label>
               <select id="edit-store-area-select" class="form-control" onchange="window.adminApp.onAreaChange(this.value)">
                 <option value="">（未設定）</option>
                 <option value="三軒家西">三軒家西</option>
@@ -1047,7 +1062,7 @@
               <input type="text" id="edit-store-area-custom" class="form-control" placeholder="エリア名を入力" style="display:none; margin-top:4px;">
             </div>
             <div class="form-group">
-              <label>ジャンル <span class="required">*</span></label>
+              <label>ジャンル</label>
               <select id="edit-store-category-select" class="form-control" onchange="window.adminApp.onCategoryChange(this.value)">
                 <option value="">（未設定）</option>
                 <option value="居酒屋">居酒屋</option>
@@ -1119,44 +1134,31 @@
             <input type="text" id="edit-store-catchphrase" class="form-control" placeholder="お店の自慢や特徴">
           </div>
 
-          <div class="form-group">
-            <label>営業日 / 提供日</label>
-            <div class="day-selector-group">
-              <div class="day-preset-btns">
-                <button type="button" class="day-preset-btn" onclick="window.adminApp.setDayPresets('all')">全日</button>
-                <button type="button" class="day-preset-btn" onclick="window.adminApp.setDayPresets('weekday')">平日のみ</button>
-                <button type="button" class="day-preset-btn" onclick="window.adminApp.setDayPresets('weekend')">土日祝</button>
-                <button type="button" class="day-preset-btn" onclick="window.adminApp.setDayPresets('clear')">クリア</button>
-              </div>
-              <div class="day-checkboxes">
-                <label><input type="checkbox" name="store-days-check" value="月"> 月</label>
-                <label><input type="checkbox" name="store-days-check" value="火"> 火</label>
-                <label><input type="checkbox" name="store-days-check" value="水"> 水</label>
-                <label><input type="checkbox" name="store-days-check" value="木"> 木</label>
-                <label><input type="checkbox" name="store-days-check" value="金"> 金</label>
-                <label><input type="checkbox" name="store-days-check" value="土"> 土</label>
-                <label><input type="checkbox" name="store-days-check" value="日"> 日</label>
-                <label><input type="checkbox" name="store-days-check" value="祝"> 祝</label>
-              </div>
-            </div>
-          </div>
+          <!-- 既存の曜日・特定日情報は内部保持しつつ、UIはイベント開催期間内の「提供日」選択に一本化 -->
+          <input type="hidden" id="edit-store-days">
+          <input type="hidden" id="edit-store-special-date">
+          <input type="hidden" id="edit-store-available-dates">
 
-          <div class="form-group" style="background:#fef2f2; border:1px solid #fecaca; padding:10px 14px; border-radius:6px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <label style="margin:0; font-weight:bold; color:#991b1b;"><i class="fa-regular fa-calendar-check"></i> 特定日 (特定日のみ営業する場合に指定)</label>
-              <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px; font-size:11px;" onclick="window.adminApp && window.adminApp.clearSpecialDates ? window.adminApp.clearSpecialDates() : (document.getElementById('edit-store-special-date').value='')">選択クリア</button>
+          <div class="form-group" style="background:#f8fafc; border:1px solid #cbd5e1; padding:12px 14px; border-radius:6px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+              <label style="margin:0; font-weight:bold; color:#0f172a;"><i class="fa-regular fa-calendar-check" style="color:#0284c7;"></i> 提供日（イベント開催期間内の提供日を選択）</label>
+              <div class="day-preset-btns" style="display:flex; gap:4px; flex-wrap:wrap;">
+                <button type="button" class="day-preset-btn" onclick="window.adminApp.setServiceDatePreset('all')">全期間</button>
+                <button type="button" class="day-preset-btn" onclick="window.adminApp.setServiceDatePreset('weekday')">平日のみ</button>
+                <button type="button" class="day-preset-btn" onclick="window.adminApp.setServiceDatePreset('weekend')">土日のみ</button>
+                <button type="button" class="day-preset-btn" onclick="window.adminApp.clearSpecialDates()">クリア</button>
+              </div>
             </div>
-            <div id="edit-store-special-dates-picker" style="display:flex; flex-wrap:wrap; gap:6px 12px; margin:6px 0; background:#fff; border:1px solid #fca5a5; padding:8px 10px; border-radius:4px; min-height:36px; max-height:140px; overflow-y:auto;">
+            <div id="edit-store-special-dates-picker" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); gap:6px; margin:6px 0; background:#fff; border:1px solid #cbd5e1; padding:8px 10px; border-radius:4px; min-height:38px;">
               <!-- 開催期間の日付チェックボックスが動的生成される -->
             </div>
-            <input type="hidden" id="edit-store-special-date">
-            <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
-              <span style="font-size:11px; color:#64748b;">選択中の特定日:</span>
-              <span id="edit-store-special-date-summary" style="font-size:12px; font-weight:bold; color:#b91c1c;">(なし)</span>
+            <div style="display:flex; align-items:center; gap:8px; margin-top:6px;">
+              <span style="font-size:11px; color:#64748b;">選択状態:</span>
+              <span id="edit-store-special-date-summary" style="font-size:12px; font-weight:bold; color:#0284c7;">-</span>
             </div>
             <small class="text-muted" style="font-size:11px; display:block; margin-top:4px; line-height:1.4;">
-              ※特定日を設定した場合、通常の「提供曜日」に関わらず、指定された日のみが「どれクエ対応中」となります。<br>
-              ※特定日が<strong>「1日のみ」</strong>設定された店舗は全店制覇の必須条件から自動除外されます（2日以上設定された場合は除外されません）。
+              ※選択された日付のみ、参加者アプリ上で「提供日（どれクエ対応日）」として表示・営業判定されます。<br>
+              ※提供日が<strong>「1日のみ」</strong>の店舗は、参加者アプリのカードに限定バッジが表示され、全店制覇の必須条件から自動除外されます（2日以上は除外されません）。
             </small>
           </div>
 
@@ -1362,7 +1364,7 @@
             </div>
             <div id="tier-req-all-wrap" style="display:none; padding:10px 14px; background:rgba(234,179,8,0.12); border:1px solid #eab308; border-radius:6px; font-size:12.5px; color:#d97706; line-height:1.5;">
               <i class="fa-solid fa-crown text-gold"></i> <strong>全店舗制覇マイルストーンとして設定されます</strong><br>
-              <span style="color:#64748b;">店舗マスタの登録件数と自動連動し、アプリ画面の条件は「<strong>全軒ハシゴ</strong>」、状態は「<strong>未達成 (全軒)</strong>」、勇者レベルは「<strong>Lv.MAX</strong>」として表示されます。</span>
+              <span style="color:#64748b;">店舗マスタの登録件数と自動連動し、アプリ画面の条件は「<strong>全店舗達成</strong>」、状態は「<strong>未達成 (全店舗)</strong>」、勇者レベルは「<strong>Lv.MAX</strong>」として表示されます。</span>
             </div>
           </div>
 
@@ -1587,8 +1589,8 @@
   <div id="toast" class="admin-toast"></div>
 
   <!-- スクリプト読み込み -->
-  <script src="js/config.js?v=20261111_02"></script>
-  <script src="js/api.js?v=20261111_02"></script>
-  <script src="js/admin.js?v=20261111_02"></script>
+  <script src="js/config.js?v=20261214_03"></script>
+  <script src="js/api.js?v=20261214_03"></script>
+  <script src="js/admin.js?v=20261214_03"></script>
 </body>
 </html>
