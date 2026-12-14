@@ -3478,24 +3478,27 @@ body {
 }
 
 .dq-subwindow-step1.is-behind {
-  transform: translate(-8px, -10px) scale(0.96);
-  filter: brightness(0.5);
+  position: absolute;
+  top: 28px;
+  left: 0;
+  width: 100%;
+  transform: scale(0.95);
+  filter: brightness(0.45);
   pointer-events: auto;
   cursor: pointer;
 }
 
 .dq-subwindow-step2 {
-  width: 92%;
-  align-self: flex-end;
-  margin-top: -120px;
-  margin-right: 2px;
+  width: 96%;
+  align-self: center;
+  margin-top: 10px;
   background: linear-gradient(180deg, #141e3c 0%, #080d1e 100%);
   border: 3px double var(--border-gold);
   border-radius: 10px;
   padding: 22px 12px 12px 12px;
   position: relative;
   z-index: 3;
-  box-shadow: -4px 12px 32px rgba(0, 0, 0, 0.95);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.95);
   animation: popWindow 0.14s ease-out;
 }
 

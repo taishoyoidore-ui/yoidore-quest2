@@ -1216,7 +1216,7 @@ class YoidoreQuestApp {
 
   // アプリ共通フッターバージョン表示HTML
   getFooterVersionHTML() {
-    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.14.05';
+    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.14.06';
     return `
       <div class="app-footer-version">
         <div>大正酔いどれクエスト 公式ガイド</div>
@@ -1749,10 +1749,18 @@ class YoidoreQuestApp {
       });
     });
 
-    // Step1 もどるボタン
+    // Step1 もどるボタン & 背面ウィンドウタップでStep1へ戻る
     const back1 = document.getElementById('btn-cascade-back-step1');
     if (back1) {
       back1.addEventListener('click', () => this.stepBackCascade());
+    }
+    const behindStep1 = stage.querySelector('.dq-subwindow-step1.is-behind');
+    if (behindStep1) {
+      behindStep1.addEventListener('click', (e) => {
+        if (!e.target.closest('.dq-cmd-btn') && !e.target.closest('#btn-cascade-back-step1')) {
+          this.stepBackCascade();
+        }
+      });
     }
 
     // Step2 の選択肢クリック（最終決定 ➔ 酒場一覧へ）
@@ -2511,6 +2519,14 @@ class YoidoreQuestApp {
 
       const back1 = document.getElementById('btn-quest-back-step1');
       if (back1) back1.addEventListener('click', () => this.stepBackCascade());
+      const behindQuestStep1 = stage.querySelector('.dq-subwindow-step1.is-behind');
+      if (behindQuestStep1) {
+        behindQuestStep1.addEventListener('click', (e) => {
+          if (!e.target.closest('button')) {
+            this.stepBackCascade();
+          }
+        });
+      }
       const back2 = document.getElementById('btn-quest-back-step2');
       if (back2) back2.addEventListener('click', () => this.stepBackCascade());
       return;
