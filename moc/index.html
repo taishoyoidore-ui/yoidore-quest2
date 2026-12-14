@@ -1,0 +1,3106 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>[MOCK] 大正酔いどれクエスト - スマホ版ドラクエ風UIモック</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    /* ==========================================================================
+       [MOCK] スマホ版ドラゴンクエスト オマージュ UIスタイルシート
+       - 案内所・酒場一覧・酒場詳細・冒険の書の全画面をスマホ版ドラクエ仕様に統一
+       - 上枠に乗る「見出しプレート（座布団）」＋「角丸二重白枠／金枠」
+       - すべてのコマンド・選択肢を「縦1列」に統一
+       - 「じゅもん ➔ どのじゅもん？ ➔ だれに？」の多段重ねウィンドウ
+       ========================================================================== */
+    :root {
+      --bg-dark: #090a10;
+      --bg-window: #070b16;
+      --bg-window-sub: #0a1022;
+      --border-white: #ffffff;
+      --border-gold: #f7d070;
+      --text-white: #ffffff;
+      --text-yellow: #f8e16c;
+      --text-green: #52f38d;
+      --text-cyan: #5ce1e6;
+      --text-pink: #ff77a8;
+      --text-red: #ff4757;
+      --text-dim: #cbd5e1;
+      --font-pixel: 'DotGothic16', monospace, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      background-image:
+        radial-gradient(#1c2035 15%, transparent 16%),
+        radial-gradient(#151828 15%, transparent 16%);
+      background-size: 20px 20px;
+      background-position: 0 0, 10px 10px;
+      color: var(--text-white);
+      font-family: var(--font-pixel);
+      font-size: 16px;
+      line-height: 1.5;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* スマホアプリ外枠：真っ黒をやめ、ドラクエ＆バナー画像に合わせたロイヤルブルーのドットタイル背景に！
+       （これにより黒いドラクエウィンドウがくっきり浮き立ち、画面全体が明るく楽しくなる） */
+    .app-container {
+      width: 100%;
+      max-width: 480px;
+      min-height: 100vh;
+      background-color: #163060;
+      background-image:
+        linear-gradient(45deg, #1b3970 25%, transparent 25%),
+        linear-gradient(-45deg, #1b3970 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1b3970 75%),
+        linear-gradient(-45deg, transparent 75%, #1b3970 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+      border-left: 2px solid #2b4c8c;
+      border-right: 2px solid #2b4c8c;
+      box-shadow: 0 0 35px rgba(0, 0, 0, 0.9);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      padding-top: 52px;
+      padding-bottom: 84px;
+    }
+
+    /* ==========================================================================
+       ヘッダー
+       ========================================================================== */
+    .app-header {
+      position: fixed;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 480px;
+      background: #050711;
+      border-bottom: 3px double var(--border-white);
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 9000;
+      height: 48px;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .mock-pill {
+      background: var(--text-red);
+      color: #fff;
+      font-size: 11px;
+      font-weight: bold;
+      padding: 1px 6px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .header-logo {
+      font-size: 16px;
+      font-weight: bold;
+      color: var(--text-yellow);
+      text-shadow: 2px 2px 0px #000;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .header-btn {
+      background: linear-gradient(180deg, #1b2d59 0%, #0f1a36 100%);
+      border: 2px solid var(--border-white);
+      color: var(--text-white);
+      font-family: var(--font-pixel);
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    /* 戻るボタンはパッと目につくクリムゾンレッドを維持 */
+    .header-btn.back-btn {
+      background: linear-gradient(180deg, #991b1b 0%, #5c0d0d 100%);
+      border-color: #fca5a5;
+      color: #ffffff;
+      font-weight: bold;
+    }
+
+    .header-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* ==========================================================================
+       上部メッセージウィンドウ（スマホ版ドラクエのセリフ枠）
+       ========================================================================== */
+    .message-window {
+      background: linear-gradient(180deg, #0b132b 0%, #050814 100%);
+      border: 3px double var(--border-white);
+      border-radius: 8px;
+      padding: 10px 14px 14px 14px;
+      margin: 12px 12px 0 12px;
+      min-height: 66px;
+      font-size: 15px;
+      line-height: 1.6;
+      position: relative;
+      color: var(--text-white);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+    }
+
+    .message-window::after {
+      content: "▼";
+      position: absolute;
+      bottom: 4px;
+      right: 12px;
+      font-size: 11px;
+      color: var(--text-yellow);
+      animation: blink 0.8s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    .app-content {
+      flex: 1;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    /* ==========================================================================
+       ★スマホ版ドラクエ風ウィンドウ（黒背景 × 白二重枠／金二重枠に統一）
+       ========================================================================== */
+    .dq-window {
+      background: #05070e;
+      border: 3px double var(--border-white);
+      border-radius: 10px;
+      padding: 22px 12px 14px 12px;
+      position: relative;
+      margin-top: 10px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.75);
+    }
+
+    .dq-window.gold-window {
+      border-color: var(--border-gold);
+    }
+
+    /* スマホ版ドラクエ特有：上枠の中央に重なる見出しプレート（座布団） */
+    .dq-title-plate {
+      position: absolute;
+      top: -15px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #080c18;
+      border: 2px solid var(--border-white);
+      border-radius: 16px;
+      padding: 2px 18px;
+      font-size: 14px;
+      font-weight: bold;
+      color: var(--text-white);
+      white-space: nowrap;
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.8);
+      letter-spacing: 1px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 2;
+    }
+
+    .dq-window.gold-window > .dq-title-plate {
+      background: #0e0b04;
+      border-color: var(--border-gold);
+      color: var(--text-yellow);
+    }
+
+    /* ==========================================================================
+       ★スマホ版ドラクエ風「縦1列コマンドリスト」（明るく立体感のあるドラクエボタン）
+       ========================================================================== */
+    .dq-command-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      list-style: none;
+    }
+
+    .dq-cmd-btn {
+      background: linear-gradient(180deg, #1b2e5e 0%, #0d1836 100%);
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      border-radius: 7px;
+      padding: 10px 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      position: relative;
+      box-shadow: 0 3px 0 #040814, inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
+      font-family: var(--font-pixel);
+      width: 100%;
+      text-align: left;
+      color: var(--text-white);
+    }
+
+    .dq-cmd-btn.cmd-accent {
+      border-color: var(--border-gold);
+      background: linear-gradient(180deg, #3b2a0a 0%, #1c1304 100%);
+      box-shadow: 0 3px 0 #080501, inset 0 1px 0 rgba(255, 230, 140, 0.3);
+    }
+
+    /* 戻る・閉じる系のコマンドボタンも目立つ赤系で統一 */
+    .dq-cmd-btn.cmd-back {
+      border-color: #f87171;
+      background: linear-gradient(180deg, #6b1515 0%, #380909 100%);
+    }
+
+    /* 利用済・受取済（済のもの）：『どの酒場でつかう？』と同じく暗く反転して押下不可にする */
+    .dq-cmd-btn:disabled,
+    .dq-cmd-btn.is-done {
+      background: #05070d !important;
+      border-color: rgba(255, 255, 255, 0.25) !important;
+      opacity: 0.42;
+      cursor: not-allowed;
+      box-shadow: none !important;
+      transform: none !important;
+      pointer-events: none;
+    }
+
+    .dq-cmd-btn:disabled .dq-cmd-label,
+    .dq-cmd-btn.is-done .dq-cmd-label {
+      color: var(--text-dim);
+      font-weight: normal;
+    }
+
+    .dq-cmd-btn:hover,
+    .dq-cmd-btn:active {
+      border-color: var(--text-yellow);
+      background: #18223f;
+    }
+
+    .dq-cmd-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #020308;
+    }
+
+    .dq-cmd-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .dq-cmd-cursor {
+      color: var(--text-yellow);
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    .dq-cmd-label {
+      font-size: 15.5px;
+      font-weight: bold;
+      color: var(--text-white);
+      line-height: 1.3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dq-cmd-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* 件数表示も水色を廃止し、黒背景＋白文字（注目は金文字）に統一 */
+    .dq-cmd-count {
+      font-size: 13px;
+      color: var(--text-white);
+      background: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      border-radius: 4px;
+      padding: 1px 8px;
+    }
+
+    .dq-cmd-btn.cmd-accent .dq-cmd-count {
+      color: var(--text-yellow);
+      border-color: rgba(248, 225, 108, 0.55);
+    }
+
+    /* ==========================================================================
+       ★「じゅもん ➔ どのじゅもん？ ➔ だれに？」多段重ね（カスケード）ウィンドウ
+       ========================================================================== */
+    .dq-cascade-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 4, 12, 0.72);
+      z-index: 9500;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .dq-cascade-stage {
+      width: 100%;
+      max-width: 430px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .dq-stack-crumb {
+      align-self: flex-start;
+      background: #060a17;
+      border: 3px double var(--border-gold);
+      border-radius: 8px;
+      padding: 6px 14px;
+      color: var(--text-yellow);
+      font-size: 14px;
+      font-weight: bold;
+      margin-bottom: -6px;
+      margin-left: 4px;
+      z-index: 1;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.8);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dq-subwindow-step1 {
+      width: 100%;
+      background: linear-gradient(180deg, #0d1630 0%, #060a17 100%);
+      border: 3px double var(--border-white);
+      border-radius: 10px;
+      padding: 22px 12px 12px 12px;
+      position: relative;
+      z-index: 2;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.9);
+      animation: popWindow 0.14s ease-out;
+      transition: transform 0.18s ease, filter 0.18s ease;
+    }
+
+    .dq-subwindow-step1.is-behind {
+      transform: translate(-8px, -10px) scale(0.96);
+      filter: brightness(0.5);
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .dq-subwindow-step2 {
+      width: 92%;
+      align-self: flex-end;
+      margin-top: -120px;
+      margin-right: 2px;
+      background: linear-gradient(180deg, #141e3c 0%, #080d1e 100%);
+      border: 3px double var(--border-gold);
+      border-radius: 10px;
+      padding: 22px 12px 12px 12px;
+      position: relative;
+      z-index: 3;
+      box-shadow: -4px 12px 32px rgba(0, 0, 0, 0.95);
+      animation: popWindow 0.14s ease-out;
+    }
+
+    @keyframes popWindow {
+      0% { transform: scale(0.88); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .dq-sub-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      list-style: none;
+      max-height: 48vh;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+
+    .dq-target-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      list-style: none;
+    }
+
+    .dq-option-btn {
+      background: #0a1022;
+      border: 2px solid rgba(255, 255, 255, 0.75);
+      border-radius: 6px;
+      padding: 9px 12px;
+      color: var(--text-white);
+      font-family: var(--font-pixel);
+      font-size: 14.5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      text-align: left;
+    }
+
+    .dq-option-btn:hover,
+    .dq-option-btn:active,
+    .dq-option-btn.selected {
+      background: #1d2d5c;
+      border-color: var(--text-yellow);
+      color: var(--text-yellow);
+    }
+
+    .dq-option-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .dq-option-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dq-option-count {
+      font-size: 12.5px;
+      color: var(--text-yellow);
+      flex-shrink: 0;
+    }
+
+    .dq-subwindow-footer {
+      margin-top: 10px;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .dq-cancel-btn {
+      background: linear-gradient(180deg, #7f1d1d 0%, #450a0a 100%);
+      border: 2px solid #f87171;
+      color: var(--text-white);
+      font-family: var(--font-pixel);
+      font-size: 13px;
+      font-weight: bold;
+      padding: 5px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    /* ==========================================================================
+       冒険の心得（黒・白・ゴールドの3色に統一）
+       ========================================================================== */
+    .guide-overview-box {
+      background: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: var(--text-white);
+      margin-bottom: 10px;
+    }
+
+    .guide-step-card {
+      background: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+
+    .guide-step-header {
+      font-size: 14.5px;
+      font-weight: bold;
+      color: var(--text-yellow);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .guide-step-desc {
+      font-size: 13.5px;
+      color: var(--text-white);
+      line-height: 1.55;
+    }
+
+    .guide-rules-box {
+      background: #000000;
+      border: 1px dashed rgba(247, 208, 112, 0.45);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: var(--text-dim);
+      line-height: 1.55;
+    }
+
+    /* ==========================================================================
+       ★酒場一覧画面（黒・白・ゴールド基調、ステータスバッジのみ緑／赤）
+       ========================================================================== */
+    .store-card-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .dq-store-card {
+      background: #05070e;
+      border: 3px double var(--border-white);
+      border-radius: 8px;
+      padding: 14px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.15s ease;
+    }
+
+    .dq-store-card:hover,
+    .dq-store-card:active {
+      border-color: var(--text-yellow);
+    }
+
+    /* 店舗名エリア：左右の余白を打ち消して、下線をウィンドウの左右枠線に隙間なく完全接合させる */
+    .store-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin: -2px -14px 2px -14px;
+      padding: 0 14px 10px 14px;
+      border-bottom: 3px double var(--border-white);
+    }
+
+    .dq-store-card:hover .store-card-header,
+    .dq-store-card:active .store-card-header {
+      border-bottom-color: var(--text-yellow);
+    }
+
+    /* 詳細画面（.dq-window内）の店舗名ヘッダーも左右の枠線に完全接合 */
+    .dq-window .store-card-header {
+      margin: 0 -12px 4px -12px;
+      padding: 0 12px 10px 12px;
+      border-bottom: 3px double var(--border-white);
+    }
+
+    .dq-window.gold-window .store-card-header {
+      border-bottom-color: var(--border-gold);
+    }
+
+    .store-name {
+      font-size: 19px;
+      font-weight: bold;
+      color: var(--text-yellow);
+      line-height: 1.35;
+      letter-spacing: 0.5px;
+    }
+
+    .store-status-badge {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* 有彩色（緑・赤）は「いま対応中か・時間外か」の判定バッジだけに限定！ */
+    .status-open {
+      background: #004d20;
+      color: var(--text-green);
+      border: 1px solid var(--text-green);
+    }
+
+    .status-closed {
+      background: #4d0010;
+      color: var(--text-red);
+      border: 1px solid var(--text-red);
+    }
+
+    /* キャッチコピーは水色をやめ、読みやすい白文字に統一 */
+    .store-catch {
+      font-size: 14px;
+      color: var(--text-white);
+      line-height: 1.45;
+    }
+
+    /* セット・お遊びゲームのシンプル枠 */
+    .dq-simple-subbox {
+      background: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      border-radius: 4px;
+      padding: 8px 10px;
+      font-size: 14px;
+    }
+
+    .preview-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 3px;
+    }
+
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.2);
+    }
+
+    /* 属性タグのカラフルな色分けを全廃止し、黒背景＋白枠＋白文字に統一 */
+    .tag {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 2px;
+      background: #000000;
+      color: var(--text-white);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+    }
+
+    .tag.tag-gold {
+      border-color: var(--border-gold);
+      color: var(--text-yellow);
+    }
+
+    /* ==========================================================================
+       ★酒場詳細画面（装飾を抑え、必要な店舗データを上から順にドラクエ枠で表示）
+       ========================================================================== */
+    .dq-detail-kv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 14.5px;
+    }
+
+    .dq-detail-kv-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.15);
+      padding-bottom: 8px;
+    }
+
+    .dq-detail-kv-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .dq-detail-key {
+      width: 92px;
+      flex-shrink: 0;
+      color: var(--text-yellow);
+      font-weight: bold;
+      font-size: 14px;
+    }
+
+    .dq-detail-val {
+      flex: 1;
+      color: var(--text-white);
+      line-height: 1.6;
+    }
+
+    .dq-calendar-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+      margin: 8px 0 12px 0;
+    }
+
+    .dq-cal-cell {
+      border-radius: 4px;
+      padding: 4px 2px;
+      text-align: center;
+      font-size: 11.5px;
+    }
+
+    .dq-cal-cell.open {
+      background: rgba(234, 179, 8, 0.18);
+      border: 1px solid #eab308;
+      color: #fff;
+      font-weight: bold;
+    }
+
+    .dq-cal-cell.closed {
+      background: rgba(15, 23, 42, 0.35);
+      border: 1px dashed #334155;
+      color: #64748b;
+      opacity: 0.4;
+    }
+
+    .detail-photo-box {
+      width: 100%;
+      border: 2px solid var(--border-white);
+      border-radius: 6px;
+      overflow: hidden;
+      background: #000;
+    }
+
+    .detail-photo-box img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* ==========================================================================
+       ★冒険の書画面（酒場一覧・詳細と完全統一した黒×白×ゴールド基調・左右接合区切り線）
+       ========================================================================== */
+    .status-locked {
+      background: #0a0c14;
+      color: var(--text-dim);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+
+    .dq-tier-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    /* 各特典カード：酒場カードと同じ二重枠＋上段タイトル左右接合ライン */
+    .dq-tier-card {
+      background: #000000;
+      border: 3px double rgba(255, 255, 255, 0.65);
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .dq-tier-card.unlocked {
+      border-color: var(--border-gold);
+    }
+
+    .dq-tier-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin: -2px -14px 2px -14px;
+      padding: 0 14px 10px 14px;
+      border-bottom: 3px double rgba(255, 255, 255, 0.65);
+    }
+
+    .dq-tier-card.unlocked .dq-tier-header {
+      border-bottom-color: var(--border-gold);
+    }
+
+    .dq-tier-title {
+      font-size: 16.5px;
+      font-weight: bold;
+      color: var(--text-yellow);
+      line-height: 1.35;
+    }
+
+    .dq-tier-card:not(.unlocked) .dq-tier-title {
+      color: var(--text-white);
+    }
+
+    .dq-history-box {
+      background: #060913;
+      border: 1px dashed rgba(255, 255, 255, 0.35);
+      border-radius: 4px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+
+    .dq-history-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 0;
+      border-bottom: 1px dotted rgba(255, 255, 255, 0.15);
+    }
+
+    .dq-history-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    /* クーポン使用・グッズ受取完了時の「USED」スタンプ刻印アニメーション */
+    .dq-stamp-box {
+      margin: 12px auto;
+      text-align: center;
+    }
+
+    .dq-stamp-img {
+      display: inline-block;
+      width: 160px;
+      height: 72px;
+      background-image: url('../assets/stamp-used.png');
+      background-size: contain;
+      background-repeat: no-repeat;
+      background-position: center;
+      animation: dqStampBang 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.3) forwards;
+    }
+
+    @keyframes dqStampBang {
+      0% { transform: scale(2.6); opacity: 0; }
+      55% { transform: scale(0.92); opacity: 1; }
+      80% { transform: scale(1.05); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* ==========================================================================
+       ★QR読取スキャナー画面（黒・白・ゴールドのドラクエウィンドウ仕様）
+       ========================================================================== */
+    .dq-qr-box {
+      position: relative;
+      width: 100%;
+      max-width: 280px;
+      height: 240px;
+      margin: 10px auto;
+      background: #000000;
+      border: 2px solid var(--border-gold);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dq-qr-reticle {
+      width: 170px;
+      height: 170px;
+      border: 2px dashed var(--border-gold);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-dim);
+      font-size: 12px;
+      animation: qrGoldPulse 1.6s infinite alternate;
+    }
+
+    @keyframes qrGoldPulse {
+      0% { opacity: 0.55; }
+      100% { opacity: 1; border-color: var(--text-white); }
+    }
+
+    /* ==========================================================================
+       ボトムナビゲーション
+       ========================================================================== */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 480px;
+      background: #050711;
+      border-top: 3px double var(--border-white);
+      display: flex;
+      justify-content: space-around;
+      padding: 6px 4px;
+      z-index: 9000;
+    }
+
+    .nav-item {
+      background: none;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: var(--text-dim);
+      font-family: var(--font-pixel);
+      font-size: 11px;
+      padding: 4px 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .nav-item-icon {
+      font-size: 17px;
+    }
+
+    .nav-item.active {
+      color: var(--text-yellow);
+      border-color: rgba(247, 208, 112, 0.5);
+      background: rgba(247, 208, 112, 0.1);
+    }
+  </style>
+</head>
+<body>
+
+  <main class="app-container">
+    <!-- ヘッダー -->
+    <header class="app-header">
+      <div class="header-left">
+        <span class="mock-pill">MOCK</span>
+        <h1 class="header-logo">M大正酔いどれクエストⅡ</h1>
+      </div>
+      <div class="header-right">
+        <button id="header-back-btn" class="header-btn back-btn hidden" type="button">◀ もどる</button>
+        <button id="sound-toggle-btn" class="header-btn" type="button">🔊 音声 ON</button>
+      </div>
+    </header>
+
+    <!-- メッセージウィンドウ -->
+    <section class="message-window" aria-live="polite">
+      <div id="rpg-message-text"></div>
+    </section>
+
+    <!-- メインビュー描画エリア -->
+    <section id="view-container" class="app-content"></section>
+
+    <!-- ★「じゅもん ➔ どのじゅもん？ ➔ だれに？」多段重ねサブウィンドウレイヤー -->
+    <div id="cascade-overlay" class="dq-cascade-overlay hidden" role="dialog" aria-modal="true">
+      <div id="cascade-stage" class="dq-cascade-stage"></div>
+    </div>
+
+    <!-- ボトムナビゲーション -->
+    <nav class="bottom-nav" aria-label="メインナビゲーション">
+      <button type="button" class="nav-item active" data-view="top">
+        <span class="nav-item-icon">🍺</span>
+        <span>案内所</span>
+      </button>
+      <button type="button" class="nav-item" data-view="stores">
+        <span class="nav-item-icon">🏮</span>
+        <span>酒場一覧</span>
+      </button>
+      <button type="button" class="nav-item" data-view="quest-book">
+        <span class="nav-item-icon">📜</span>
+        <span>冒険の書</span>
+      </button>
+      <button type="button" class="nav-item" data-view="qr">
+        <span class="nav-item-icon">📷</span>
+        <span>QR読取</span>
+      </button>
+      <button type="button" class="nav-item" data-view="map">
+        <span class="nav-item-icon">📍</span>
+        <span>マップ</span>
+      </button>
+    </nav>
+  </main>
+
+  <script>
+    /* ==========================================================================
+       [MOCK DATA] 全ての埋め込みデータに "M" を付与（本番誤移植防止ルール徹底）
+       ========================================================================== */
+    const MOCK_SEASON = {
+      name: 'M大正酔いどれクエストⅡ',
+      overview: 'M大正区のオモロイ酒場を巡るRPG風ハシゴ酒イベント！各店の「M酔いどれセット」や「Mお遊びゲーム」を攻略し、紙の冒険の書に店主のサインを集めよう！',
+      steps: [
+        { icon: '⚔️', step: 'M其の1', title: 'M酒場へ突撃してサインを集める', desc: 'M参加店舗で「M酔いどれセット」または「Mお遊びゲーム」を楽しみ、紙の冒険の書に店主のサインをもらおう！' },
+        { icon: '📱', step: 'M其の2', title: 'M運営店で達成QRを読み取る', desc: 'M5軒・M10軒・M15軒達成ごとに「M運営店」へ行き、達成QRコードを読み取って称号と特典を解放しよう！' },
+        { icon: '🎁', step: 'M其の3', title: 'M酒場クーポン＆記念グッズ獲得', desc: 'M解放された酒場クーポンや限定グッズを受け取って、大正区の酒場制覇（Lv.M-MAX）を目指そう！' }
+      ],
+      rules: 'M・20歳未満の飲酒は法律で禁止されています。\nM・泥酔や他のお客様への迷惑行為は控え、マナーを守って楽しくハシゴ酒しましょう。'
+    };
+
+    const MOCK_SUB_OPTIONS = {
+      area: {
+        cmdTitle: 'Mエリアから探す',
+        step1Question: 'どのエリアを さがす？',
+        items: [
+          { id: 'ALL', label: 'Mすべてのエリア', count: 'M55軒' },
+          { id: 'M駅前', label: 'M駅前エリア', count: 'M18軒' },
+          { id: 'M三軒家東', label: 'M三軒家東', count: 'M10軒' },
+          { id: 'M三軒家西', label: 'M三軒家西', count: 'M8軒' },
+          { id: 'M泉尾', label: 'M泉尾エリア', count: 'M7軒' },
+          { id: 'M千島', label: 'M千島エリア', count: 'M5軒' },
+          { id: 'M平尾', label: 'M平尾エリア', count: 'M4軒' },
+          { id: 'M南恩加島', label: 'M南恩加島', count: 'M2軒' },
+          { id: 'M鶴町', label: 'M鶴町エリア', count: 'M1軒' }
+        ]
+      },
+      category: {
+        cmdTitle: 'M酒場の種類から探す',
+        step1Question: 'どの種類の酒場を さがす？',
+        items: [
+          { id: 'ALL', label: 'Mすべての種類', count: 'M55軒' },
+          { id: 'M居酒屋', label: 'M居酒屋', count: 'M20軒' },
+          { id: 'M立呑み', label: 'M立呑み', count: 'M12軒' },
+          { id: 'Mバー・バル', label: 'Mバー・バル', count: 'M10軒' },
+          { id: 'M沖縄料理', label: 'M沖縄料理', count: 'M6軒' },
+          { id: 'M焼肉・鉄板', label: 'M焼肉・鉄板', count: 'M4軒' },
+          { id: 'Mスナック', label: 'Mスナック', count: 'M3軒' }
+        ]
+      },
+      style: {
+        cmdTitle: 'M席スタイルから探す',
+        step1Question: 'どの席スタイルにする？',
+        items: [
+          { id: 'ALL', label: 'Mすべての席スタイル', count: 'M55軒' },
+          { id: 'M座り', label: 'Mゆったり座り席', count: 'M32軒' },
+          { id: 'M立ち', label: 'Mサクッと立ち呑み', count: 'M15軒' },
+          { id: 'M両方', label: 'M座り・立ち両方あり', count: 'M8軒' }
+        ]
+      },
+      type: {
+        cmdTitle: 'M酔いどれタイプから探す',
+        step1Question: 'どんな気分で のむ？',
+        items: [
+          { id: 'ALL', label: 'Mすべてのタイプ', count: 'M55軒' },
+          { id: 'Mワイワイ', label: 'Mワイワイ盛り上がる', count: 'M24軒' },
+          { id: 'Mしっぽり', label: 'Mしっぽり呑む', count: 'M18軒' },
+          { id: 'Mガッツリ', label: 'Mガッツリ食べて呑む', count: 'M13軒' }
+        ]
+      },
+      quest: {
+        cmdTitle: 'Mお遊びゲームに挑む',
+        step1Question: 'どのエリアの ゲームに挑む？',
+        isDirectFilter: true,
+        items: [
+          { id: 'ALL', label: 'Mすべてのエリア', count: 'M28軒' },
+          { id: 'M駅前', label: 'M駅前エリア', count: 'M10軒' },
+          { id: 'M三軒家東', label: 'M三軒家東', count: 'M6軒' },
+          { id: 'M三軒家西', label: 'M三軒家西', count: 'M5軒' },
+          { id: 'M泉尾', label: 'M泉尾エリア', count: 'M4軒' },
+          { id: 'M千島', label: 'M千島・平尾ほか', count: 'M3軒' }
+        ]
+      },
+      today: {
+        cmdTitle: 'Mどれクエ対応中の酒場',
+        step1Question: 'どのエリアで 対応中をさがす？',
+        isDirectFilter: true,
+        items: [
+          { id: 'ALL', label: 'Mすべてのエリア', count: 'M19軒' },
+          { id: 'M駅前', label: 'M駅前エリア', count: 'M8軒' },
+          { id: 'M三軒家東', label: 'M三軒家東', count: 'M5軒' },
+          { id: 'M三軒家西', label: 'M三軒家西', count: 'M3軒' },
+          { id: 'M泉尾', label: 'M泉尾・千島ほか', count: 'M3軒' }
+        ]
+      },
+      takeout: {
+        cmdTitle: 'MテイクアウトOKな酒場',
+        step1Question: 'どのエリアで テイクアウトする？',
+        isDirectFilter: true,
+        items: [
+          { id: 'ALL', label: 'Mすべてのエリア', count: 'M14軒' },
+          { id: 'M駅前', label: 'M駅前エリア', count: 'M6軒' },
+          { id: 'M三軒家東', label: 'M三軒家東', count: 'M4軒' },
+          { id: 'M泉尾', label: 'M泉尾・千島ほか', count: 'M4軒' }
+        ]
+      },
+      organizer: {
+        cmdTitle: 'M運営店一覧',
+        step1Question: '運営店を どう絞り込む？',
+        isDirectFilter: true,
+        items: [
+          { id: 'ALL', label: 'Mすべての運営店を見る', count: 'M6軒' },
+          { id: 'OPEN', label: 'Mいま対応中の運営店', count: 'M4軒' }
+        ]
+      }
+    };
+
+    /* 第3ウィンドウ（「だれに？」に相当する『どの酒場を？』選択肢） */
+    const MOCK_STEP2_TARGETS = [
+      { id: 'ALL', label: 'Mすべての酒場を見る', badge: 'M全件' },
+      { id: 'OPEN', label: 'Mいま対応中の酒場のみ', badge: 'M対応中' },
+      { id: 'QUEST', label: 'Mお遊びゲームがある酒場', badge: 'Mゲーム有' },
+      { id: 'TAKEOUT', label: 'MテイクアウトOKな酒場', badge: 'M持帰OK' }
+    ];
+
+    const MOCK_STORES = [
+      {
+        id: 'M001',
+        name: 'M立呑み処 ドラゴンの髭',
+        catchphrase: 'M名物どて焼きとキンキン生ビールでHP全回復！',
+        area: 'M駅前',
+        category: 'M立呑み',
+        style: 'M立ち',
+        type: 'Mワイワイ',
+        isOpenToday: true,
+        isQuestActive: true,
+        isTakeout: true,
+        isOrganizer: true,
+        hours: 'M17:00〜M23:30',
+        timeNotes: 'MラストオーダーはM23:00',
+        limit: 'M1日限定M30食（売切終了）',
+        takeoutText: 'M可能（どて焼きのみ）',
+        address: 'M大阪市大正区三軒家東M1-2-3',
+        payment: ['M現金', 'MPayPay', 'Mクレジットカード'],
+        photoUrl: '../photo/001.jpg',
+        calendar: [
+          { date: 'M11/1', day: '日', open: true },
+          { date: 'M11/2', day: '月', open: true },
+          { date: 'M11/3', day: '火', open: false },
+          { date: 'M11/4', day: '水', open: true },
+          { date: 'M11/5', day: '木', open: true },
+          { date: 'M11/6', day: '金', open: true },
+          { date: 'M11/7', day: '土', open: true },
+          { date: 'M11/8', day: '日', open: true },
+          { date: 'M11/9', day: '月', open: false },
+          { date: 'M11/10', day: '火', open: true }
+        ],
+        set: {
+          title: 'Mどて焼き3本＋生ビールM1杯セット',
+          content: 'M秘伝の白味噌でじっくり煮込んだ牛すじどて焼きM3本と、キンキンに冷えた生ビール（またはハイボール）M1杯の黄金セット！',
+          price: '¥M1,000',
+          charge: 'Mなし',
+          notes: 'M2杯目以降は通常メニューからご注文ください。'
+        },
+        quest: {
+          title: 'Mマスターとチンチロリン勝負！',
+          content: 'Mサイコロを2個振ってゾロ目が出たらハイボールM1杯無料進呈！偶数なら半額、奇数でも笑顔で乾杯！',
+          price: 'M参加無料',
+          charge: 'Mなし',
+          notes: 'Mおひとり様1日1回まで挑戦可能！'
+        }
+      },
+      {
+        id: 'M002',
+        name: 'M沖縄酒場 シーサーの祠',
+        catchphrase: 'M三線の音色と泡盛で南国ダンジョンへトリップ！',
+        area: 'M三軒家東',
+        category: 'M沖縄料理',
+        style: 'M座り',
+        type: 'Mワイワイ',
+        isOpenToday: true,
+        isQuestActive: true,
+        isTakeout: false,
+        isOrganizer: false,
+        hours: 'M18:00〜M24:00',
+        timeNotes: 'M金・土はM翌1:00まで営業',
+        limit: 'M数量限定なし',
+        takeoutText: 'M不可',
+        address: 'M大阪市大正区三軒家東M2-4-8',
+        payment: ['M現金', 'MPayPay'],
+        photoUrl: '../photo/002.jpg',
+        calendar: [
+          { date: 'M11/1', day: '日', open: true },
+          { date: 'M11/2', day: '月', open: true },
+          { date: 'M11/3', day: '火', open: true },
+          { date: 'M11/4', day: '水', open: true },
+          { date: 'M11/5', day: '木', open: true },
+          { date: 'M11/6', day: '金', open: true },
+          { date: 'M11/7', day: '土', open: true },
+          { date: 'M11/8', day: '日', open: true },
+          { date: 'M11/9', day: '月', open: true },
+          { date: 'M11/10', day: '火', open: true }
+        ],
+        set: {
+          title: 'M海ぶどう＆ラフテー小鉢＋オリオン生M1杯',
+          content: 'M沖縄直送プチプチ海ぶどうとトロトロ角煮（ラフテー）に、オリオン生ビールまたは残波ロックM1杯がついた南国セット！',
+          price: '¥M1,200',
+          charge: 'M込',
+          notes: 'Mソフトドリンクへの変更も可能です。'
+        },
+        quest: {
+          title: 'M黒ひげ危機一髪チャレンジ',
+          content: 'M剣を1本刺して見事黒ひげが飛んだら、特製島らっきょうM1皿またはシークヮーサーサワーM1杯を進呈！',
+          price: '¥M300',
+          charge: 'M込',
+          notes: 'MハズレてもちんすこうM1個プレゼント！'
+        }
+      },
+      {
+        id: 'M003',
+        name: 'M隠れ家BAR 賢者の石',
+        catchphrase: 'M路地裏でしっぽり味わう本格ウイスキーと燻製おつまみ',
+        area: 'M泉尾',
+        category: 'Mバー・バル',
+        style: 'M座り',
+        type: 'Mしっぽり',
+        isOpenToday: false,
+        isQuestActive: false,
+        isTakeout: true,
+        isOrganizer: false,
+        hours: 'M19:00〜M翌2:00',
+        timeNotes: 'M日曜定休',
+        limit: 'M1日M15セット限定',
+        takeoutText: 'M可能（自家製スモーク盛りのみ）',
+        address: 'M大阪市大正区泉尾M3-1-5',
+        payment: ['M現金', 'Mクレジットカード'],
+        photoUrl: '../photo/003.jpg',
+        calendar: [
+          { date: 'M11/1', day: '日', open: false },
+          { date: 'M11/2', day: '月', open: true },
+          { date: 'M11/3', day: '火', open: true },
+          { date: 'M11/4', day: '水', open: true },
+          { date: 'M11/5', day: '木', open: true },
+          { date: 'M11/6', day: '金', open: true },
+          { date: 'M11/7', day: '土', open: true },
+          { date: 'M11/8', day: '日', open: false },
+          { date: 'M11/9', day: '月', open: true },
+          { date: 'M11/10', day: '火', open: true }
+        ],
+        set: {
+          title: 'M自家製スモーク3種盛り＋熟成ハイボールM1杯',
+          content: 'M桜チップで燻したチーズ・合鴨・ナッツの3種盛りと、マスター厳選ウイスキーのハイボールM1杯。',
+          price: '¥M1,500',
+          charge: 'M込',
+          notes: 'M静かに語らいたい夜におすすめです。'
+        },
+        quest: null
+      }
+    ];
+
+    const MOCK_COUPON_TIERS = [
+      {
+        id: 'MC1',
+        title: 'M5軒ハシゴ達成特典',
+        statusText: 'M利用済',
+        statusClass: 'status-locked',
+        isDone: true,
+        isAccent: false,
+        condition: 'M5軒ハシゴ',
+        rewardDesc: 'Mお好きな1軒で使える酒場クーポン',
+        historyCountText: 'M1 / M1 軒',
+        history: [
+          { storeName: 'M立呑み処 ドラゴンの髭', usedAt: 'M11/12 19:30' }
+        ],
+        canUse: false
+      },
+      {
+        id: 'MC2',
+        title: 'M10軒ハシゴ達成特典',
+        statusText: 'M利用可能 (残M1/M2)',
+        statusClass: 'status-open',
+        isDone: false,
+        isAccent: true,
+        condition: 'M10軒ハシゴ',
+        rewardDesc: 'Mお好きな2軒で使える酒場クーポン',
+        historyCountText: 'M1 / M2 軒',
+        history: [
+          { storeName: 'M沖縄酒場 シーサーの祠', usedAt: 'M11/14 20:15' }
+        ],
+        canUse: true,
+        remainText: 'M残り1軒'
+      },
+      {
+        id: 'MC3',
+        title: 'M全店制覇達成特典',
+        statusText: 'M未達成 (M全店舗)',
+        statusClass: 'status-locked',
+        isDone: false,
+        isAccent: false,
+        condition: 'M全店舗達成',
+        rewardDesc: 'Mお好きな5軒で使える酒場クーポン',
+        historyCountText: 'M0 / M5 軒',
+        history: [],
+        canUse: false
+      }
+    ];
+
+    const MOCK_GOODS_TIERS = [
+      {
+        id: 'MG1',
+        title: 'M5軒達成記念グッズ',
+        statusText: 'M受取済',
+        statusClass: 'status-locked',
+        isDone: true,
+        isAccent: false,
+        condition: 'M5軒ハシゴ',
+        goodsName: 'M特製缶バッジ',
+        stockText: 'M先着200名様限定',
+        location: 'M各運営店にて交換',
+        notice: 'M※おひとり様1個限り',
+        redeemedAt: 'M2026/11/05 21:10',
+        canClaim: false
+      },
+      {
+        id: 'MG2',
+        title: 'M10軒達成記念グッズ',
+        statusText: 'M引換可能',
+        statusClass: 'status-open',
+        isDone: false,
+        isAccent: true,
+        condition: 'M10軒ハシゴ',
+        goodsName: 'M特製ドラクエ風ステッカー',
+        stockText: 'M先着100名様限定',
+        location: 'M各運営店にて交換',
+        notice: 'M※なくなり次第配布終了となります',
+        redeemedAt: null,
+        canClaim: true
+      },
+      {
+        id: 'MG3',
+        title: 'M全店制覇レジェンド記念品',
+        statusText: 'M未達成 (M全店舗)',
+        statusClass: 'status-locked',
+        isDone: false,
+        isAccent: false,
+        condition: 'M全店舗達成',
+        goodsName: 'M勇者認定オリジナルジョッキ',
+        stockText: 'M先着20名様限定',
+        location: 'M本部運営店（ドラゴンの髭）',
+        notice: 'M※全店制覇達成者のみ授与',
+        redeemedAt: null,
+        canClaim: false
+      }
+    ];
+
+    /* ==========================================================================
+       スマホ版ドラクエ風モック コントローラー
+       ========================================================================== */
+    class SmartphoneDqMock {
+      constructor() {
+        this.currentView = 'top';
+        this.previousView = 'top';
+        this.soundEnabled = true;
+        this.audioCtx = null;
+
+        this.cascadeCommandKey = null;
+        this.cascadeStep1Choice = null;
+
+        this.activeFilterSummary = 'M全酒場 (M55軒)';
+        this.selectedStore = MOCK_STORES[0];
+
+        this.initEvents();
+        this.renderView('top');
+      }
+
+      initAudio() {
+        if (!this.audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) this.audioCtx = new AudioContext();
+        }
+        if (this.audioCtx && this.audioCtx.state === 'suspended') {
+          this.audioCtx.resume();
+        }
+      }
+
+      playTone(freq, duration, type = 'square') {
+        if (!this.soundEnabled) return;
+        try {
+          this.initAudio();
+          if (!this.audioCtx) return;
+          const osc = this.audioCtx.createOscillator();
+          const gain = this.audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.audioCtx.currentTime);
+          gain.gain.setValueAtTime(0.08, this.audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.audioCtx.destination);
+          osc.start();
+          osc.stop(this.audioCtx.currentTime + duration);
+        } catch (e) {}
+      }
+
+      playSelectSE() {
+        this.playTone(880, 0.07, 'square');
+      }
+
+      playBackSE() {
+        this.playTone(330, 0.08, 'square');
+      }
+
+      /* クーポン使用・アイテム獲得時の8bitショートファンファーレ（ティロリロリン♪） */
+      playFanfareSE() {
+        if (!this.soundEnabled) return;
+        try {
+          this.initAudio();
+          if (!this.audioCtx) return;
+          const now = this.audioCtx.currentTime;
+          const notes = [
+            { freq: 523.25, duration: 0.09, delay: 0 },     // C5
+            { freq: 523.25, duration: 0.09, delay: 0.11 },  // C5
+            { freq: 523.25, duration: 0.09, delay: 0.22 },  // C5
+            { freq: 659.25, duration: 0.30, delay: 0.33 },  // E5
+            { freq: 587.33, duration: 0.14, delay: 0.65 },  // D5
+            { freq: 783.99, duration: 0.55, delay: 0.81 }   // G5
+          ];
+          notes.forEach(n => {
+            const osc = this.audioCtx.createOscillator();
+            const gain = this.audioCtx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(n.freq, now + n.delay);
+            gain.gain.setValueAtTime(0.11, now + n.delay);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + n.delay + n.duration);
+            osc.connect(gain);
+            gain.connect(this.audioCtx.destination);
+            osc.start(now + n.delay);
+            osc.stop(now + n.delay + n.duration);
+          });
+        } catch (e) {}
+      }
+
+      /* ハンコ・スタンプ押下SE（ドンッ！） */
+      playStampSE() {
+        if (!this.soundEnabled) return;
+        try {
+          this.initAudio();
+          if (!this.audioCtx) return;
+          const now = this.audioCtx.currentTime;
+          const osc = this.audioCtx.createOscillator();
+          const gain = this.audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(45, now + 0.14);
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          osc.connect(gain);
+          gain.connect(this.audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        } catch (e) {}
+      }
+
+      /* ドラクエ完全再現 8bit レベルアップ・ファンファーレSE（既存アプリから継承） */
+      playLevelUpSE() {
+        if (!this.soundEnabled) return;
+        try {
+          this.initAudio();
+          if (!this.audioCtx) return;
+          const now = this.audioCtx.currentTime;
+
+          const playNote = (freq, startTime, duration, type = 'square', peakGain = 0.12, isLong = false) => {
+            const osc = this.audioCtx.createOscillator();
+            const gain = this.audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, startTime);
+            gain.gain.setValueAtTime(0.0001, startTime);
+            gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.006);
+            if (isLong) {
+              gain.gain.setValueAtTime(peakGain, startTime + duration * 0.35);
+              gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+            } else {
+              gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+            }
+            osc.connect(gain);
+            gain.connect(this.audioCtx.destination);
+            osc.start(startTime);
+            osc.stop(startTime + duration + 0.02);
+          };
+
+          const t16 = 0.075;
+          const t8 = 0.15;
+
+          playNote(349.23, now,          t16 * 0.92, 'square', 0.12);
+          playNote(392.00, now + t16,    t16 * 0.92, 'square', 0.12);
+          playNote(440.00, now + t16 * 2, t16 * 0.92, 'square', 0.12);
+          playNote(466.16, now + t16 * 3, t16 * 0.92, 'square', 0.12);
+
+          const phraseStart = now + t16 * 4;
+          playNote(523.25, phraseStart,          t8 * 0.72, 'square', 0.13);
+          playNote(440.00, phraseStart + t8,     t8 * 0.72, 'square', 0.13);
+          playNote(523.25, phraseStart + t8 * 2, t8 * 0.72, 'square', 0.13);
+          playNote(698.46, phraseStart + t8 * 3, 1.15,      'square', 0.14, true);
+
+          playNote(440.00, phraseStart,          t8 * 0.72, 'square', 0.08);
+          playNote(349.23, phraseStart + t8,     t8 * 0.72, 'square', 0.08);
+          playNote(440.00, phraseStart + t8 * 2, t8 * 0.72, 'square', 0.08);
+          playNote(523.25, phraseStart + t8 * 3, 1.15,      'square', 0.09, true);
+          playNote(440.00, phraseStart + t8 * 3, 1.15,      'square', 0.07, true);
+
+          playNote(174.61, phraseStart,          t8 * 0.85, 'triangle', 0.14);
+          playNote(174.61, phraseStart + t8,     t8 * 0.85, 'triangle', 0.14);
+          playNote(174.61, phraseStart + t8 * 2, t8 * 0.85, 'triangle', 0.14);
+          playNote(174.61, phraseStart + t8 * 3, 1.15,      'triangle', 0.15, true);
+          playNote(87.31,  phraseStart + t8 * 3, 1.15,      'triangle', 0.12, true);
+        } catch (e) {}
+      }
+
+      typeMessage(text) {
+        const el = document.getElementById('rpg-message-text');
+        if (!el) return;
+        if (this.msgTimer) clearInterval(this.msgTimer);
+        el.textContent = '';
+        let i = 0;
+        this.msgTimer = setInterval(() => {
+          if (i < text.length) {
+            el.textContent += text.charAt(i);
+            if (i % 2 === 0) this.playTone(320 + Math.random() * 80, 0.018, 'sine');
+            i++;
+          } else {
+            clearInterval(this.msgTimer);
+          }
+        }, 22);
+      }
+
+      initEvents() {
+        document.getElementById('sound-toggle-btn').addEventListener('click', (e) => {
+          this.soundEnabled = !this.soundEnabled;
+          e.currentTarget.textContent = this.soundEnabled ? '🔊 音声 ON' : '🔇 音声 OFF';
+          if (this.soundEnabled) this.playSelectSE();
+        });
+
+        document.getElementById('header-back-btn').addEventListener('click', () => {
+          this.playBackSE();
+          if (this.currentView === 'detail') {
+            this.renderView('stores');
+          } else {
+            this.renderView('top');
+          }
+        });
+
+        document.getElementById('cascade-overlay').addEventListener('click', (e) => {
+          if (e.target.id === 'cascade-overlay') {
+            this.stepBackCascade();
+          }
+        });
+
+        document.querySelectorAll('.nav-item').forEach(btn => {
+          btn.addEventListener('click', () => {
+            this.playSelectSE();
+            this.closeCascade();
+            const v = btn.dataset.view;
+            if (v === 'qr') {
+              this.openQrScannerModal();
+              return;
+            }
+            if (v === 'map') {
+              this.typeMessage('📍 M大正区の酒場マップ（Googleマップ）を別タブで開きます！（MOCK表示）');
+              return;
+            }
+            if (v === 'stores') {
+              this.activeFilterSummary = 'M全酒場 (M55軒)';
+            }
+            this.renderView(v);
+          });
+        });
+      }
+
+      renderView(view) {
+        this.previousView = this.currentView;
+        this.currentView = view;
+        document.getElementById('header-back-btn').classList.toggle('hidden', view === 'top');
+
+        document.querySelectorAll('.nav-item').forEach(btn => {
+          const activeNav = (view === 'detail') ? 'stores' : view;
+          btn.classList.toggle('active', btn.dataset.view === activeNav);
+        });
+
+        const container = document.getElementById('view-container');
+        container.innerHTML = '';
+
+        if (view === 'top') this.renderTopView(container);
+        else if (view === 'stores') this.renderStoresView(container);
+        else if (view === 'detail') this.renderDetailView(container);
+        else if (view === 'quest-book') this.renderQuestBookView(container);
+
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      /* ----------------------------------------------------------------------
+         1. 案内所（トップ画面）
+         ---------------------------------------------------------------------- */
+      renderTopView(container) {
+        this.typeMessage('【M大正酔いどれクエストⅡ 開催中！（残りM5日）】コマンドを選んで酒場を探そう！');
+
+        container.innerHTML = `
+          <!-- ★スマホ版ドラクエ風コマンドウィンドウ（縦1列統一） -->
+          <div class="dq-window gold-window">
+            <div class="dq-title-plate">
+              <span>◆ コマンド</span>
+            </div>
+
+            <ul class="dq-command-list">
+              <li class="dq-cmd-btn cmd-accent" data-cmd="quest">
+                <div class="dq-cmd-left">
+                  <span class="dq-cmd-cursor">▶</span>
+                  <span class="dq-cmd-label">Mお遊びゲームに挑む</span>
+                </div>
+                <div class="dq-cmd-right">
+                  <span class="dq-cmd-count">M28軒</span>
+                </div>
+              </li>
+
+              <li class="dq-cmd-btn cmd-accent" data-cmd="today">
+                <div class="dq-cmd-left">
+                  <span class="dq-cmd-cursor">▶</span>
+                  <span class="dq-cmd-label">Mどれクエ対応中の酒場</span>
+                </div>
+                <div class="dq-cmd-right">
+                  <span class="dq-cmd-count">M19軒</span>
+                </div>
+              </li>
+
+              <li class="dq-cmd-btn" data-cmd="area">
+                <div class="dq-cmd-left">
+                  <span class="dq-cmd-cursor">▶</span>
+                  <span class="dq-cmd-label">Mエリアから探す</span>
+                </div>
+                <div class="dq-cmd-right">
+                  <span class="dq-cmd-count">M8エリア</span>
+                </div>
+              </li>
+
+              <li class="dq-cmd-btn" data-cmd="category">
+                <div class="dq-cmd-left">
+                  <span class="dq-cmd-cursor">▶</span>
+                  <span class="dq-cmd-label">M酒場の種類から探す</span>
+                </div>
+                <div class="dq-cmd-right">
+                  <span class="dq-cmd-count">M6種類</span>
+                </div>
+              </li>
+
+              <li class="dq-cmd-btn" data-cmd="style">
+                <div class="dq-cmd-left">
+                  <span class="dq-cmd-cursor">▶</span>
+                  <span class="dq-cmd-label">M席スタイルから探す</span>
+                </div>
+                <div class="dq-cmd-right">
+                  <span class="dq-cmd-count">M3スタイル</span>
+                </div>
+              </li>
+
+              <li class="dq-cmd-btn" data-cmd="type">
+                <div class="dq-cmd-left">
+                  <span class="dq-cmd-cursor">▶</span>
+                  <span class="dq-cmd-label">M酔いどれタイプから探す</span>
+                </div>
+                <div class="dq-cmd-right">
+                  <span class="dq-cmd-count">M3タイプ</span>
+                </div>
+              </li>
+
+              <li class="dq-cmd-btn" data-cmd="takeout">
+                <div class="dq-cmd-left">
+                  <span class="dq-cmd-cursor">▶</span>
+                  <span class="dq-cmd-label">MテイクアウトOKな酒場</span>
+                </div>
+                <div class="dq-cmd-right">
+                  <span class="dq-cmd-count">M14軒</span>
+                </div>
+              </li>
+
+              <li class="dq-cmd-btn" data-cmd="organizer">
+                <div class="dq-cmd-left">
+                  <span class="dq-cmd-cursor">▶</span>
+                  <span class="dq-cmd-label">M運営店一覧</span>
+                </div>
+                <div class="dq-cmd-right">
+                  <span class="dq-cmd-count">M6軒</span>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <!-- ★冒険の心得 -->
+          <div class="dq-window gold-window">
+            <div class="dq-title-plate">
+              <span>◆ 冒険の心得</span>
+            </div>
+
+            <div class="guide-overview-box">
+              ${MOCK_SEASON.overview}
+            </div>
+
+            ${MOCK_SEASON.steps.map(st => `
+              <div class="guide-step-card">
+                <div class="guide-step-header">
+                  <span>◆</span>
+                  <span>${st.step}【${st.title}】</span>
+                </div>
+                <div class="guide-step-desc">${st.desc}</div>
+              </div>
+            `).join('')}
+
+            <div class="guide-rules-box">
+              <div style="font-weight:bold; color:var(--text-yellow); margin-bottom:4px;">＊ M注意事項</div>
+              <div>${MOCK_SEASON.rules.replace(/\n/g, '<br>')}</div>
+            </div>
+          </div>
+        `;
+
+        container.querySelectorAll('.dq-cmd-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            this.playSelectSE();
+            const cmdKey = btn.dataset.cmd;
+            this.openCascadeStep1(cmdKey);
+          });
+        });
+      }
+
+      /* ----------------------------------------------------------------------
+         ★「じゅもん ➔ どのじゅもん？ ➔ だれに？」多段重ねウィンドウ制御
+         ---------------------------------------------------------------------- */
+      openCascadeStep1(cmdKey) {
+        this.cascadeCommandKey = cmdKey;
+        this.cascadeStep1Choice = null;
+
+        const config = MOCK_SUB_OPTIONS[cmdKey];
+        if (!config) return;
+
+        this.typeMessage(`＊「${config.step1Question}`);
+        this.renderCascadeStage();
+      }
+
+      openCascadeStep2(choiceObj) {
+        const config = MOCK_SUB_OPTIONS[this.cascadeCommandKey];
+        this.cascadeStep1Choice = choiceObj;
+
+        if (config.isDirectFilter) {
+          this.finishCascadeAndGo(config.cmdTitle, choiceObj.label);
+          return;
+        }
+
+        this.typeMessage(`＊「【${choiceObj.label}】の どの酒場を さがしますか？`);
+        this.renderCascadeStage();
+      }
+
+      stepBackCascade() {
+        this.playBackSE();
+        if (this.questCascadeItem) {
+          if (this.questCascadeStep2) {
+            this.questCascadeStep2 = false;
+            this.typeMessage(`＊「【${this.questCascadeItem.title}】の 詳細データです。`);
+            this.renderQuestCascadeStage();
+          } else {
+            this.closeCascade();
+            this.typeMessage('＊「M勇者ヨイドレの 冒険の書です。確認したい特典コマンドを選んでください！');
+          }
+          return;
+        }
+
+        if (this.cascadeStep1Choice) {
+          this.cascadeStep1Choice = null;
+          const config = MOCK_SUB_OPTIONS[this.cascadeCommandKey];
+          this.typeMessage(`＊「${config.step1Question}`);
+          this.renderCascadeStage();
+        } else {
+          this.closeCascade();
+          if (this.currentView === 'stores') {
+            this.typeMessage(`＊「【${this.activeFilterSummary}】の酒場が M3軒 見つかりました！酒場を選んで『しらべる』ことができます！`);
+          } else {
+            this.typeMessage('【M大正酔いどれクエストⅡ 開催中！（残りM5日）】コマンドを選んで酒場を探そう！');
+          }
+        }
+      }
+
+      closeCascade() {
+        this.cascadeCommandKey = null;
+        this.cascadeStep1Choice = null;
+        this.questCascadeType = null;
+        this.questCascadeItem = null;
+        this.questCascadeStep2 = false;
+        document.getElementById('cascade-overlay').classList.add('hidden');
+      }
+
+      finishCascadeAndGo(firstLabel, secondLabel) {
+        this.activeFilterSummary = `${firstLabel} ▸ ${secondLabel}`;
+        this.closeCascade();
+        this.renderView('stores');
+      }
+
+      renderCascadeStage() {
+        const overlay = document.getElementById('cascade-overlay');
+        const stage = document.getElementById('cascade-stage');
+        const config = MOCK_SUB_OPTIONS[this.cascadeCommandKey];
+        if (!config) return;
+
+        overlay.classList.remove('hidden');
+
+        const hasStep2 = Boolean(this.cascadeStep1Choice);
+
+        stage.innerHTML = `
+          <!-- 1. 左上に残る「選んだコマンド名」小窓 -->
+          <div class="dq-stack-crumb">
+            <span>▶ ${config.cmdTitle}</span>
+          </div>
+
+          <!-- 2. 第2ウィンドウ（縦1列） -->
+          <div class="dq-subwindow-step1 ${hasStep2 ? 'is-behind' : ''}" id="subwin-step1">
+            <div class="dq-title-plate">
+              <span>${config.step1Question}</span>
+            </div>
+
+            <ul class="dq-sub-grid">
+              ${config.items.map(item => `
+                <li>
+                  <button type="button" class="dq-option-btn step1-opt-btn ${this.cascadeStep1Choice?.id === item.id ? 'selected' : ''}" data-id="${item.id}" style="width:100%;">
+                    <span class="dq-option-left">
+                      <span style="color:var(--text-yellow); font-size:12px;">▶</span>
+                      <span class="dq-option-label">${item.label}</span>
+                    </span>
+                    <span class="dq-option-count">${item.count}</span>
+                  </button>
+                </li>
+              `).join('')}
+            </ul>
+
+            <div class="dq-subwindow-footer">
+              <button type="button" class="dq-cancel-btn" id="btn-cancel-step1">◀ もどる</button>
+            </div>
+          </div>
+
+          <!-- 3. 第3ウィンドウ（縦1列・「だれに？」重なりウィンドウ） -->
+          ${hasStep2 ? `
+            <div class="dq-subwindow-step2">
+              <div class="dq-title-plate" style="border-color:var(--border-gold); color:var(--text-yellow); background:#0e0b04;">
+                <span>どの酒場を？（${this.cascadeStep1Choice.label}）</span>
+              </div>
+
+              <ul class="dq-target-list">
+                ${MOCK_STEP2_TARGETS.map(t => `
+                  <li>
+                    <button type="button" class="dq-option-btn step2-opt-btn" data-tid="${t.id}" style="width:100%;">
+                      <span class="dq-option-left">
+                        <span style="color:var(--text-yellow);">▶</span>
+                        <span class="dq-option-label">${t.label}</span>
+                      </span>
+                      <span class="dq-option-count" style="color:var(--text-yellow);">${t.badge}</span>
+                    </button>
+                  </li>
+                `).join('')}
+              </ul>
+
+              <div class="dq-subwindow-footer">
+                <button type="button" class="dq-cancel-btn" id="btn-cancel-step2">◀ 選びなおす</button>
+              </div>
+            </div>
+          ` : ''}
+        `;
+
+        stage.querySelectorAll('.step1-opt-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.playSelectSE();
+            const id = btn.dataset.id;
+            const found = config.items.find(i => i.id === id);
+            if (found) {
+              this.openCascadeStep2(found);
+            }
+          });
+        });
+
+        const step1Win = document.getElementById('subwin-step1');
+        if (hasStep2 && step1Win) {
+          step1Win.addEventListener('click', () => {
+            this.stepBackCascade();
+          });
+        }
+
+        const cancel1 = document.getElementById('btn-cancel-step1');
+        if (cancel1) {
+          cancel1.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.stepBackCascade();
+          });
+        }
+
+        stage.querySelectorAll('.step2-opt-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.playSelectSE();
+            const tid = btn.dataset.tid;
+            const targetObj = MOCK_STEP2_TARGETS.find(t => t.id === tid);
+            if (targetObj) {
+              this.finishCascadeAndGo(this.cascadeStep1Choice.label, targetObj.label);
+            }
+          });
+        });
+
+        const cancel2 = document.getElementById('btn-cancel-step2');
+        if (cancel2) {
+          cancel2.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.stepBackCascade();
+          });
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         ★2. 酒場一覧画面
+         - 「さがす条件」エリアを撤廃し、画面上部からすぐ1軒目の酒場を表示
+         - 配色は「黒・白・ゴールド」を基調にし、対応ステータスバッジのみ緑／赤を使用
+         ---------------------------------------------------------------------- */
+      renderStoresView(container) {
+        this.typeMessage(`＊「【${this.activeFilterSummary}】の酒場が M3軒 見つかりました！気になる酒場をタップしよう！`);
+
+        container.innerHTML = `
+          <div class="store-card-list">
+            ${MOCK_STORES.map(s => `
+              <article class="dq-store-card" data-store-id="${s.id}">
+                <div class="store-card-header">
+                  <div class="store-name">${s.name}</div>
+                  <span class="store-status-badge ${s.isOpenToday ? 'status-open' : 'status-closed'}">
+                    ${s.isOpenToday ? 'Mどれクエ対応中' : 'Mどれクエ対象時間外'}
+                  </span>
+                </div>
+
+                <div class="store-catch">「${s.catchphrase}」</div>
+
+                <div class="dq-simple-subbox">
+                  <div class="preview-row">
+                    <span style="color:var(--text-dim); font-weight:bold; font-size:13px;">◆ M酔いどれセット</span>
+                    <span>
+                      <strong style="color:var(--text-yellow); font-size:15px;">${s.set.price}</strong>
+                      <span style="font-size:11px; color:var(--text-dim);">(税込${s.set.charge === 'M込' ? '・チャージ料込' : ''})</span>
+                    </span>
+                  </div>
+                  <div style="color:#fff;">${s.set.title}</div>
+                </div>
+
+                ${s.isQuestActive && s.quest ? `
+                  <div class="dq-simple-subbox">
+                    <div class="preview-row">
+                      <span style="color:var(--text-dim); font-weight:bold; font-size:13px;">◆ Mお遊びゲーム</span>
+                      <span>
+                        <strong style="color:var(--text-yellow); font-size:15px;">${s.quest.price}</strong>
+                        ${s.quest.charge === 'M込' ? `<span style="font-size:11px; color:var(--text-dim);">(チャージ料込)</span>` : ''}
+                      </span>
+                    </div>
+                    <div style="color:#fff;">${s.quest.title}</div>
+                  </div>
+                ` : ''}
+
+                <div class="tag-row">
+                  ${s.isOrganizer ? `<span class="tag tag-gold">M運営店</span>` : ''}
+                  <span class="tag">${s.area}</span>
+                  <span class="tag">${s.category}</span>
+                  <span class="tag">${s.style}</span>
+                  <span class="tag">${s.type}</span>
+                  ${s.isTakeout ? `<span class="tag">Mテイクアウト可</span>` : ''}
+                </div>
+              </article>
+            `).join('')}
+          </div>
+        `;
+
+        container.querySelectorAll('.dq-store-card').forEach(card => {
+          card.addEventListener('click', () => {
+            this.playSelectSE();
+            const id = card.dataset.storeId;
+            this.selectedStore = MOCK_STORES.find(s => s.id === id) || MOCK_STORES[0];
+            this.renderView('detail');
+          });
+        });
+      }
+
+      /* ----------------------------------------------------------------------
+         ★3. 酒場の詳細画面
+         - 黒・白・ゴールドの3色を基調に統一し、店舗の全データを上から順に表示
+         ---------------------------------------------------------------------- */
+      renderDetailView(container) {
+        const s = this.selectedStore;
+        this.typeMessage(`＊「${s.name} の情報です。どれクエ対応時間やメニューをご確認いただけます。`);
+
+        container.innerHTML = `
+          <!-- 1. 酒場基本情報ウィンドウ -->
+          <div class="dq-window gold-window">
+            <div class="dq-title-plate">
+              <span>◆ 酒場の基本情報</span>
+            </div>
+
+            <div class="store-card-header">
+              <h2 class="store-name" style="font-size:20px;">${s.name}</h2>
+              <span class="store-status-badge ${s.isOpenToday ? 'status-open' : 'status-closed'}">
+                ${s.isOpenToday ? 'Mどれクエ対応中' : 'Mどれクエ対象時間外'}
+              </span>
+            </div>
+
+            <div class="store-catch" style="margin-top:8px;">「${s.catchphrase}」</div>
+
+            <div class="tag-row" style="margin-top:10px; border-top:none; padding-top:0;">
+              ${s.isOrganizer ? `<span class="tag tag-gold">M運営店</span>` : ''}
+              <span class="tag">${s.area}</span>
+              <span class="tag">${s.category}</span>
+              <span class="tag">${s.style}</span>
+              <span class="tag">${s.type}</span>
+              ${s.isTakeout ? `<span class="tag">Mテイクアウト可</span>` : ''}
+            </div>
+
+            <div class="dq-detail-kv-list" style="margin-top:12px; padding-top:10px; border-top:1px dashed rgba(255,255,255,0.2);">
+              <div class="dq-detail-kv-row">
+                <span class="dq-detail-key">住所</span>
+                <span class="dq-detail-val">${s.address}</span>
+              </div>
+              <div class="dq-detail-kv-row">
+                <span class="dq-detail-key">支払方法</span>
+                <span class="dq-detail-val">${s.payment.join(' ／ ')}</span>
+              </div>
+            </div>
+
+            ${s.isOrganizer ? `
+              <div style="margin-top:10px; padding:8px 10px; background:#000000; border:1px solid var(--border-gold); border-radius:4px; font-size:12.5px; color:var(--text-white); line-height:1.5;">
+                <div style="color:var(--text-yellow); font-weight:bold;">【M大正酔いどれクエスト 運営店】</div>
+                Mこの店舗には「M達成QRコード」が設置されています。サインが集まったら特典解放やグッズ交換を行えます。
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- 2. どれクエ対象時間ウィンドウ -->
+          <div class="dq-window">
+            <div class="dq-title-plate">
+              <span>◆ どれクエ対象時間</span>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:13px; margin-bottom:4px;">
+              <span style="color:var(--text-yellow); font-weight:bold;">M提供日</span>
+              <span style="color:var(--text-dim); font-size:12px;">M黄枠が対象日</span>
+            </div>
+
+            <div class="dq-calendar-grid">
+              ${s.calendar.map(c => `
+                <div class="dq-cal-cell ${c.open ? 'open' : 'closed'}">
+                  <div>${c.date}</div>
+                  <div style="font-size:10px;">(${c.day})</div>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="dq-detail-kv-list">
+              <div class="dq-detail-kv-row">
+                <span class="dq-detail-key">提供時間</span>
+                <span class="dq-detail-val">
+                  <strong>${s.hours}</strong>
+                  <div style="font-size:12.5px; color:var(--text-dim); margin-top:2px;">＊ ${s.timeNotes}</div>
+                </span>
+              </div>
+              <div class="dq-detail-kv-row">
+                <span class="dq-detail-key">限定数</span>
+                <span class="dq-detail-val">${s.limit}</span>
+              </div>
+              <div class="dq-detail-kv-row">
+                <span class="dq-detail-key">テイクアウト</span>
+                <span class="dq-detail-val">${s.takeoutText}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. 酔いどれセット情報ウィンドウ -->
+          <div class="dq-window">
+            <div class="dq-title-plate">
+              <span>◆ 酔いどれセット情報</span>
+            </div>
+
+            <div class="dq-detail-kv-list">
+              <div class="dq-detail-kv-row">
+                <span class="dq-detail-key">セット名</span>
+                <span class="dq-detail-val" style="color:var(--text-yellow); font-weight:bold; font-size:15.5px;">${s.set.title}</span>
+              </div>
+              <div class="dq-detail-kv-row">
+                <span class="dq-detail-key">内容</span>
+                <span class="dq-detail-val">${s.set.content}</span>
+              </div>
+              <div class="dq-detail-kv-row">
+                <span class="dq-detail-key">金額</span>
+                <span class="dq-detail-val">
+                  <strong style="font-size:18px; color:var(--text-yellow);">${s.set.price}</strong>
+                  <span style="font-size:12px; color:var(--text-dim);"> (税込 ／ チャージ: ${s.set.charge})</span>
+                </span>
+              </div>
+              <div class="dq-detail-kv-row">
+                <span class="dq-detail-key">備考</span>
+                <span class="dq-detail-val">${s.set.notes}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. お遊びゲーム情報ウィンドウ -->
+          ${s.isQuestActive && s.quest ? `
+            <div class="dq-window">
+              <div class="dq-title-plate">
+                <span>◆ お遊びゲーム情報</span>
+              </div>
+
+              <div class="dq-detail-kv-list">
+                <div class="dq-detail-kv-row">
+                  <span class="dq-detail-key">ゲーム名</span>
+                  <span class="dq-detail-val" style="color:var(--text-yellow); font-weight:bold; font-size:15.5px;">${s.quest.title}</span>
+                </div>
+                <div class="dq-detail-kv-row">
+                  <span class="dq-detail-key">内容</span>
+                  <span class="dq-detail-val">${s.quest.content}</span>
+                </div>
+                <div class="dq-detail-kv-row">
+                  <span class="dq-detail-key">料金</span>
+                  <span class="dq-detail-val">
+                    <strong style="font-size:17px; color:var(--text-yellow);">${s.quest.price}</strong>
+                    <span style="font-size:12px; color:var(--text-dim);"> (チャージ: ${s.quest.charge})</span>
+                  </span>
+                </div>
+                <div class="dq-detail-kv-row">
+                  <span class="dq-detail-key">備考</span>
+                  <span class="dq-detail-val">${s.quest.notes}</span>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- 5. 店舗写真ウィンドウ -->
+          <div class="dq-window">
+            <div class="dq-title-plate">
+              <span>◆ 酒場の写真</span>
+            </div>
+            <div class="detail-photo-box">
+              <img src="${s.photoUrl}" alt="${s.name}" onerror="this.parentElement.innerHTML='<div style=\\'padding:20px;text-align:center;color:#94a3b8;font-size:13px;\\'>M店舗写真（サンプル）</div>';">
+            </div>
+          </div>
+
+          <!-- 6. 地図・SNS・もどる（縦1列コマンド） -->
+          <ul class="dq-command-list">
+            <li>
+              <button type="button" class="dq-cmd-btn" id="btn-detail-map">
+                <div class="dq-cmd-left">
+                  <span class="dq-cmd-cursor">▶</span>
+                  <span class="dq-cmd-label">MGoogleマップで場所を確認する</span>
+                </div>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="dq-cmd-btn" id="btn-detail-sns">
+                <div class="dq-cmd-left">
+                  <span class="dq-cmd-cursor">▶</span>
+                  <span class="dq-cmd-label">Mお店のSNS（Instagram）を見る</span>
+                </div>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="dq-cmd-btn cmd-back" id="btn-detail-back">
+                <div class="dq-cmd-left">
+                  <span class="dq-cmd-cursor">◀</span>
+                  <span class="dq-cmd-label">M酒場一覧へもどる</span>
+                </div>
+              </button>
+            </li>
+          </ul>
+        `;
+
+        document.getElementById('btn-detail-map').addEventListener('click', () => {
+          this.playSelectSE();
+          this.typeMessage(`＊「${s.name} のGoogleマップを開きます！（MOCK動作確認）`);
+        });
+
+        document.getElementById('btn-detail-sns').addEventListener('click', () => {
+          this.playSelectSE();
+          this.typeMessage(`＊「${s.name} のInstagramを開きます！（MOCK動作確認）`);
+        });
+
+        document.getElementById('btn-detail-back').addEventListener('click', () => {
+          this.playBackSE();
+          this.renderView('stores');
+        });
+      }
+
+      /* ----------------------------------------------------------------------
+         ★4. 冒険の書画面（案内所と同じ「縦1列リスト ➔ 重なる小窓展開」方式）
+         - 一覧では「どの特典が使えるか・利用済か・未達成か」が一目でわかる縦1列コマンドに集約
+         - タップすると第2ウィンドウ（特典詳細・利用履歴・使うボタン）が重なって展開
+         - さらに「使う」を押すと第3ウィンドウ（どの酒場でつかう？）が重なって展開！
+         ---------------------------------------------------------------------- */
+      renderQuestBookView(container) {
+        this.typeMessage('＊「M勇者ヨイドレの 冒険の書です。確認したい特典コマンドを選んでください！');
+
+        container.innerHTML = `
+          <!-- 1. 勇者ステータスウィンドウ（ドラクエ『つよさ』画面風） -->
+          <div class="dq-window gold-window">
+            <div class="dq-title-plate">
+              <span>◆ 勇者ステータス</span>
+            </div>
+
+            <div class="store-card-header">
+              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                <img src="../assets/banner.png" alt="MAvatar" style="width:40px; height:40px; border:2px solid var(--border-gold); border-radius:6px; object-fit:cover; background:#000; flex-shrink:0;" onerror="this.style.display='none';">
+                <div class="store-name" style="font-size:18px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">M勇者ヨイドレ</div>
+              </div>
+              <span style="background:#000; border:2px solid var(--border-gold); color:var(--text-yellow); padding:2px 10px; border-radius:4px; font-weight:bold; font-size:14px; flex-shrink:0;">
+                Lv.M10
+              </span>
+            </div>
+
+            <div class="dq-detail-kv-list" style="margin-top:8px;">
+              <div class="dq-detail-kv-row">
+                <span class="dq-detail-key">称号</span>
+                <span class="dq-detail-val" style="color:var(--text-yellow); font-weight:bold; font-size:15.5px;">
+                  M見習い呑兵衛ファイター
+                </span>
+              </div>
+              <div class="dq-detail-kv-row">
+                <span class="dq-detail-key">クーポン</span>
+                <span class="dq-detail-val">
+                  <strong style="color:var(--text-yellow);">M残り 1 軒分</strong>
+                  <span style="font-size:12px; color:var(--text-dim);">（M獲得:M2 ／ M使用:M1）</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. ハシゴ達成・酒場クーポン（縦1列コマンドリスト ➔ タップで小窓展開） -->
+          <div class="dq-window gold-window">
+            <div class="dq-title-plate">
+              <span>◆ ハシゴ達成・酒場クーポン</span>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; font-size:13px;">
+              <span style="color:var(--text-dim);">M期間: M11/11(水)〜M11/30(月)</span>
+              <span class="store-status-badge status-open">M現在利用可能</span>
+            </div>
+
+            <ul class="dq-command-list">
+              ${MOCK_COUPON_TIERS.map(t => `
+                <li>
+                  <button type="button" class="dq-cmd-btn ${t.isAccent ? 'cmd-accent' : ''} ${t.isDone ? 'is-done' : ''}" ${t.isDone ? 'disabled' : `data-coupon-id="${t.id}"`}>
+                    <div class="dq-cmd-left">
+                      <span class="dq-cmd-cursor" style="${t.isDone ? 'color:var(--text-dim);' : ''}">${t.isDone ? '・' : '▶'}</span>
+                      <span class="dq-cmd-label">${t.title}</span>
+                    </div>
+                    <div class="dq-cmd-right">
+                      <span class="store-status-badge ${t.statusClass}">${t.statusText}</span>
+                    </div>
+                  </button>
+                </li>
+              `).join('')}
+
+              <li style="margin-top:4px; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.2);">
+                <button type="button" class="dq-cmd-btn" id="btn-mock-target-stores">
+                  <div class="dq-cmd-left">
+                    <span class="dq-cmd-cursor">▶</span>
+                    <span class="dq-cmd-label">Mクーポン対象店舗一覧を見る</span>
+                  </div>
+                  <div class="dq-cmd-right">
+                    <span class="dq-cmd-count">M50店</span>
+                  </div>
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <!-- 3. ハシゴ達成・記念グッズ（縦1列コマンドリスト ➔ タップで小窓展開） -->
+          <div class="dq-window gold-window">
+            <div class="dq-title-plate">
+              <span>◆ ハシゴ達成・記念グッズ</span>
+            </div>
+
+            <ul class="dq-command-list">
+              ${MOCK_GOODS_TIERS.map(g => `
+                <li>
+                  <button type="button" class="dq-cmd-btn ${g.isAccent ? 'cmd-accent' : ''} ${g.isDone ? 'is-done' : ''}" ${g.isDone ? 'disabled' : `data-goods-id="${g.id}"`}>
+                    <div class="dq-cmd-left">
+                      <span class="dq-cmd-cursor" style="${g.isDone ? 'color:var(--text-dim);' : ''}">${g.isDone ? '・' : '▶'}</span>
+                      <span class="dq-cmd-label">${g.title}</span>
+                    </div>
+                    <div class="dq-cmd-right">
+                      <span class="store-status-badge ${g.statusClass}">${g.statusText}</span>
+                    </div>
+                  </button>
+                </li>
+              `).join('')}
+            </ul>
+          </div>
+
+          <!-- 4. 特典獲得＆酒場クーポンの使い方ウィンドウ -->
+          <div class="dq-window">
+            <div class="dq-title-plate">
+              <span>◆ 特典獲得＆クーポンの使い方</span>
+            </div>
+
+            <div class="guide-step-card">
+              <div class="guide-step-header">
+                <span>◆ M手順1【Mサインを集める】</span>
+              </div>
+              <div class="guide-step-desc">
+                M紙の冒険の書に、各酒場で酔いどれセット、またはお遊びゲームを攻略し、店主のサインを集めます。
+              </div>
+            </div>
+
+            <div class="guide-step-card">
+              <div class="guide-step-header">
+                <span>◆ M手順2【M運営店で達成QR読取】</span>
+              </div>
+              <div class="guide-step-desc">
+                M運営店へ行き「M達成QRコード（M5軒・M10軒・M15軒達成等）」をスマホで読み取ります。
+              </div>
+            </div>
+
+            <div class="guide-step-card">
+              <div class="guide-step-header">
+                <span>◆ M手順3【Mクーポン・グッズ解放】</span>
+              </div>
+              <div class="guide-step-desc">
+                M冒険の書に酒場クーポン・グッズ引換券が解放されます！
+              </div>
+            </div>
+
+            <div class="guide-rules-box">
+              <div style="font-weight:bold; color:var(--text-yellow); margin-bottom:4px;">＊ M酒場クーポンのご利用について</div>
+              <div>M※酒場クーポンはイベント終了後に、対象の店のみで利用できます。</div>
+            </div>
+          </div>
+        `;
+
+        // クーポン各ランクのタップ ➔ 詳細・履歴・使う小窓を開く
+        container.querySelectorAll('[data-coupon-id]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            this.playSelectSE();
+            const item = MOCK_COUPON_TIERS.find(t => t.id === btn.dataset.couponId);
+            if (item) {
+              this.openQuestCascade('coupon', item);
+            }
+          });
+        });
+
+        // 記念グッズ各ランクのタップ ➔ 詳細・受取小窓を開く
+        container.querySelectorAll('[data-goods-id]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            this.playSelectSE();
+            const item = MOCK_GOODS_TIERS.find(g => g.id === btn.dataset.goodsId);
+            if (item) {
+              this.openQuestCascade('goods', item);
+            }
+          });
+        });
+
+        // クーポン対象店舗一覧のタップ ➔ 対象店舗リスト小窓を開く
+        const targetStoresBtn = document.getElementById('btn-mock-target-stores');
+        if (targetStoresBtn) {
+          targetStoresBtn.addEventListener('click', () => {
+            this.playSelectSE();
+            this.openQuestCascade('target-stores', {
+              title: 'Mクーポン対象店舗一覧 (M50店)'
+            });
+          });
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         ★5. QR読取画面（達成QRコードスキャナーウィンドウ）
+         - 青いWindows風タイトルバーや蛍光グリーンの照準枠を廃止し、
+           黒・白・ゴールドのドラクエウィンドウ＆縦1列コマンドに統一
+         ---------------------------------------------------------------------- */
+      openQrScannerModal() {
+        const existing = document.getElementById('mock-qr-modal');
+        if (existing) existing.remove();
+
+        this.typeMessage('＊「M運営店に掲示された 達成QRコードを カメラで読み取ろう！');
+
+        const overlay = document.createElement('div');
+        overlay.className = 'dq-cascade-overlay';
+        overlay.id = 'mock-qr-modal';
+
+        overlay.innerHTML = `
+          <div class="dq-window gold-window" style="width:100%; max-width:390px; padding:24px 14px 14px 14px;">
+            <div class="dq-title-plate">
+              <span>◆ 達成QRコード読取</span>
+            </div>
+
+            <div style="font-size:13.5px; color:var(--text-yellow); font-weight:bold; text-align:center; line-height:1.5;">
+              M運営店に掲示された<br>「M達成QRコード」を枠内に合わせてください
+            </div>
+
+            <!-- カメラプレビュー枠（ゴールドの照準枠） -->
+            <div class="dq-qr-box">
+              <div class="dq-qr-reticle">
+                <span>[ Mカメラ映像表示エリア ]</span>
+              </div>
+            </div>
+
+            <div style="font-size:12.5px; color:var(--text-white); text-align:center; margin-bottom:12px;">
+              MQRコードをスキャンしています...
+            </div>
+
+            <!-- モック動作確認用：読み取り成功／獲得済みシミュレーションコマンド（縦1列） -->
+            <div style="border-top:1px dashed rgba(255,255,255,0.25); padding-top:10px; margin-bottom:8px;">
+              <div style="font-size:11.5px; color:var(--text-dim); margin-bottom:6px;">
+                ＊ M【モック確認用】QR読み取り後の動作テスト：
+              </div>
+              <ul class="dq-command-list">
+                <li>
+                  <button type="button" class="dq-cmd-btn cmd-accent" id="btn-qr-sim-unlock">
+                    <div class="dq-cmd-left">
+                      <span class="dq-cmd-cursor">▶</span>
+                      <span class="dq-cmd-label">M達成QR読取成功（宝箱発見へ）</span>
+                    </div>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="dq-cmd-btn" id="btn-qr-sim-already">
+                    <div class="dq-cmd-left">
+                      <span class="dq-cmd-cursor">▶</span>
+                      <span class="dq-cmd-label">Mすでに獲得済みのQRを読んだ場合</span>
+                    </div>
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <ul class="dq-command-list">
+              <li>
+                <button type="button" class="dq-cmd-btn cmd-back" id="btn-qr-close">
+                  <div class="dq-cmd-left">
+                    <span class="dq-cmd-cursor">◀</span>
+                    <span class="dq-cmd-label">Mとじる（もどる）</span>
+                  </div>
+                </button>
+              </li>
+            </ul>
+          </div>
+        `;
+
+        document.body.appendChild(overlay);
+
+        // 達成QR読取成功のテスト ➔ 宝箱発見モーダルへ
+        document.getElementById('btn-qr-sim-unlock').addEventListener('click', () => {
+          this.playSelectSE();
+          overlay.remove();
+          this.showTreasureBoxOpenPrompt();
+        });
+
+        // 獲得済みQRを読んだ場合のテスト ➔ 獲得済み確認ウィンドウへ
+        document.getElementById('btn-qr-sim-already').addEventListener('click', () => {
+          this.playSelectSE();
+          overlay.remove();
+          this.showAlreadyClaimedModal();
+        });
+
+        // とじる
+        document.getElementById('btn-qr-close').addEventListener('click', () => {
+          this.playBackSE();
+          overlay.remove();
+        });
+      }
+
+      /* すでに獲得済みの達成QRを読み取った場合のドラクエ風ウィンドウ */
+      showAlreadyClaimedModal() {
+        const existing = document.getElementById('mock-already-modal');
+        if (existing) existing.remove();
+
+        const overlay = document.createElement('div');
+        overlay.className = 'dq-cascade-overlay';
+        overlay.id = 'mock-already-modal';
+
+        overlay.innerHTML = `
+          <div class="dq-window gold-window" style="width:100%; max-width:380px; padding:24px 14px 14px 14px;">
+            <div class="dq-title-plate">
+              <span>◆ 特典獲得確認</span>
+            </div>
+
+            <div class="store-card-header">
+              <div class="store-name" style="font-size:18px;">M10軒ハシゴ達成特典</div>
+            </div>
+
+            <div style="background:#000; border:3px double var(--border-white); border-radius:6px; padding:12px; font-size:14px; line-height:1.7; color:var(--text-white); margin:10px 0 12px 0;">
+              ＊「Mこの達成特典は すでに 冒険の書に 記録されています。<br>
+              ＊「M酒場クーポンや記念グッズは 冒険の書から ご利用いただけます。
+            </div>
+
+            <button type="button" class="dq-cmd-btn cmd-accent" id="btn-already-close" style="justify-content:center;">
+              <div class="dq-cmd-left">
+                <span class="dq-cmd-cursor">▶</span>
+                <span class="dq-cmd-label">M冒険の書をひらく</span>
+              </div>
+            </button>
+          </div>
+        `;
+
+        document.body.appendChild(overlay);
+
+        document.getElementById('btn-already-close').addEventListener('click', () => {
+          this.playSelectSE();
+          overlay.remove();
+          this.renderView('quest-book');
+        });
+      }
+
+      /* ----------------------------------------------------------------------
+         ★既存アプリの「宝箱を手に入れた！ ➔ 宝箱をあける ➔ レベルアップ＆お宝ゲット演出」
+         （統一した黒×白×ゴールドのドラクエウィンドウデザインで再現）
+         ---------------------------------------------------------------------- */
+      showTreasureBoxOpenPrompt() {
+        const existing = document.getElementById('mock-treasure-modal');
+        if (existing) existing.remove();
+
+        const overlay = document.createElement('div');
+        overlay.className = 'dq-cascade-overlay';
+        overlay.id = 'mock-treasure-modal';
+
+        overlay.innerHTML = `
+          <div class="dq-window gold-window" style="width:100%; max-width:360px; text-align:center; padding:26px 16px 16px 16px;">
+            <div class="dq-title-plate">
+              <span>◆ お宝発見</span>
+            </div>
+
+            <div style="font-size:20px; font-weight:bold; color:var(--text-yellow); margin-bottom:14px;">
+              M宝箱を手に入れた！
+            </div>
+
+            <div id="mock-treasure-img-target" style="max-width:130px; margin:0 auto 18px auto; cursor:pointer;">
+              <img src="../assets/treasure_box.png" alt="M宝箱" style="width:100%; max-width:130px; max-height:130px; object-fit:contain; display:block; margin:0 auto;" onerror="this.outerHTML='<div style=\\'padding:24px;border:2px solid var(--border-gold);color:var(--text-yellow);\\'>[M宝箱画像]</div>';">
+            </div>
+
+            <button type="button" class="dq-cmd-btn cmd-accent" id="btn-mock-open-treasure" style="justify-content:center;">
+              <div class="dq-cmd-left">
+                <span class="dq-cmd-cursor">▶</span>
+                <span class="dq-cmd-label">M宝箱をあける</span>
+              </div>
+            </button>
+          </div>
+        `;
+
+        document.body.appendChild(overlay);
+
+        let opened = false;
+        const triggerOpen = () => {
+          if (opened) return;
+          opened = true;
+          this.playSelectSE();
+          overlay.remove();
+          this.showMilestoneUnlockModal();
+        };
+
+        document.getElementById('mock-treasure-img-target').addEventListener('click', triggerOpen);
+        document.getElementById('btn-mock-open-treasure').addEventListener('click', triggerOpen);
+      }
+
+      showMilestoneUnlockModal() {
+        const existing = document.getElementById('mock-levelup-modal');
+        if (existing) existing.remove();
+
+        const overlay = document.createElement('div');
+        overlay.className = 'dq-cascade-overlay';
+        overlay.id = 'mock-levelup-modal';
+
+        const lines = [
+          'M勇者ヨイドレ は レベルが M10 に あがった！',
+          '称号 【M見習い呑兵衛ファイター】 を 手に入れた！',
+          'M10軒達成: M酒場クーポン M2軒分 を 受け取った！',
+          'M10軒達成: 『M特製ドラクエ風ステッカー』 を 受け取った！',
+          'M酒場クーポンが 合計 +M2軒分 ふえた！'
+        ];
+
+        overlay.innerHTML = `
+          <div class="dq-window gold-window" style="width:100%; max-width:410px; padding:24px 14px 14px 14px;">
+            <div class="dq-title-plate">
+              <span>◆ レベルアップ＆お宝ゲット</span>
+            </div>
+
+            <!-- 上段：勇者名とLv（左右接合の二重線） -->
+            <div class="store-card-header">
+              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                <img src="../assets/banner.png" alt="MAvatar" style="width:40px; height:40px; border:2px solid var(--border-gold); border-radius:6px; object-fit:cover; background:#000; flex-shrink:0;" onerror="this.style.display='none';">
+                <div class="store-name" style="font-size:18px;">M勇者ヨイドレ</div>
+              </div>
+              <span style="background:#000; border:2px solid var(--border-gold); color:var(--text-yellow); padding:2px 10px; border-radius:4px; font-weight:bold; font-size:14px;">
+                Lv.M10
+              </span>
+            </div>
+
+            <div style="margin:8px 0 12px 0; padding:6px 10px; background:#000; border:1px solid var(--border-gold); border-radius:4px; text-align:center; color:var(--text-yellow); font-weight:bold; font-size:15px;">
+              ◆ 称号：M見習い呑兵衛ファイター
+            </div>
+
+            <!-- ドラクエ風メッセージログ枠 -->
+            <div id="mock-levelup-log" style="background:#000; border:3px double var(--border-white); border-radius:6px; padding:12px; min-height:150px; font-size:14px; line-height:1.75; color:var(--text-white); margin-bottom:12px;"></div>
+
+            <button type="button" class="dq-cmd-btn cmd-accent" id="btn-mock-levelup-done" style="justify-content:center;">
+              <div class="dq-cmd-left">
+                <span class="dq-cmd-cursor">▶</span>
+                <span class="dq-cmd-label">M冒険の書をひらく</span>
+              </div>
+            </button>
+          </div>
+        `;
+
+        document.body.appendChild(overlay);
+
+        this.playLevelUpSE();
+
+        const logBox = document.getElementById('mock-levelup-log');
+        let lineIdx = 0;
+        let charIdx = 0;
+        let curEl = null;
+        let timer = null;
+        let finished = false;
+
+        const showAll = () => {
+          if (finished) return;
+          finished = true;
+          if (timer) clearTimeout(timer);
+          logBox.innerHTML = lines.map((l, idx) => `
+            <div style="margin-bottom:6px; color:${idx < 2 ? 'var(--text-yellow)' : 'var(--text-white)'};">${l}</div>
+          `).join('');
+        };
+
+        const stepChar = () => {
+          if (finished) return;
+          if (lineIdx >= lines.length) {
+            finished = true;
+            return;
+          }
+          const text = lines[lineIdx];
+          if (charIdx === 0) {
+            curEl = document.createElement('div');
+            curEl.style.marginBottom = '6px';
+            curEl.style.color = lineIdx < 2 ? 'var(--text-yellow)' : 'var(--text-white)';
+            logBox.appendChild(curEl);
+          }
+          if (charIdx < text.length) {
+            curEl.textContent += text.charAt(charIdx);
+            charIdx++;
+            timer = setTimeout(stepChar, 28);
+          } else {
+            lineIdx++;
+            charIdx = 0;
+            timer = setTimeout(stepChar, 220);
+          }
+        };
+
+        timer = setTimeout(stepChar, 120);
+
+        overlay.addEventListener('click', (e) => {
+          if (!finished && e.target.id !== 'btn-mock-levelup-done') {
+            showAll();
+          }
+        });
+
+        document.getElementById('btn-mock-levelup-done').addEventListener('click', () => {
+          if (timer) clearTimeout(timer);
+          this.playSelectSE();
+          overlay.remove();
+          this.renderView('quest-book');
+        });
+      }
+
+      /* ----------------------------------------------------------------------
+         ★冒険の書用：重なる小窓（カスケードウィンドウ）制御
+         （どうぐ ➔ 詳細・履歴・『つかう』 ➔ 『どの酒場でつかう？』）
+         ---------------------------------------------------------------------- */
+      openQuestCascade(type, item) {
+        this.questCascadeType = type;
+        this.questCascadeItem = item;
+        this.questCascadeStep2 = false;
+
+        if (type === 'target-stores') {
+          this.typeMessage('＊「M酒場クーポンが使える対象店舗一覧です。タップすると酒場の詳細を確認できます。');
+        } else {
+          this.typeMessage(`＊「【${item.title}】の 詳細データです。`);
+        }
+        this.renderQuestCascadeStage();
+      }
+
+      renderQuestCascadeStage() {
+        const overlay = document.getElementById('cascade-overlay');
+        const stage = document.getElementById('cascade-stage');
+        const item = this.questCascadeItem;
+        const type = this.questCascadeType;
+        if (!item) return;
+
+        overlay.classList.remove('hidden');
+        const hasStep2 = Boolean(this.questCascadeStep2);
+
+        // パターンA：クーポン対象店舗一覧の小窓
+        if (type === 'target-stores') {
+          stage.innerHTML = `
+            <div class="dq-stack-crumb">
+              <span>▶ M対象店舗一覧</span>
+            </div>
+            <div class="dq-subwindow-step1">
+              <div class="dq-title-plate">
+                <span>◆ Mクーポン対象店舗 (M50店)</span>
+              </div>
+              <div style="font-size:12.5px; color:var(--text-dim); margin-bottom:8px;">
+                M※タップすると各酒場の詳細画面へ移動します。
+              </div>
+              <ul class="dq-sub-grid">
+                ${MOCK_STORES.map(s => `
+                  <li>
+                    <button type="button" class="dq-option-btn mock-jump-store-btn" data-store-id="${s.id}" style="width:100%;">
+                      <span class="dq-option-left">
+                        <span style="color:var(--text-yellow); font-size:12px;">▶</span>
+                        <span class="dq-option-label">${s.name}</span>
+                      </span>
+                      <span class="dq-option-count">${s.area}</span>
+                    </button>
+                  </li>
+                `).join('')}
+              </ul>
+              <div class="dq-subwindow-footer">
+                <button type="button" class="dq-cancel-btn" id="btn-quest-close-1">◀ とじる</button>
+              </div>
+            </div>
+          `;
+
+          stage.querySelectorAll('.mock-jump-store-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              this.playSelectSE();
+              const st = MOCK_STORES.find(s => s.id === btn.dataset.storeId) || MOCK_STORES[0];
+              this.selectedStore = st;
+              this.closeCascade();
+              this.renderView('detail');
+            });
+          });
+
+          document.getElementById('btn-quest-close-1').addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.stepBackCascade();
+          });
+          return;
+        }
+
+        // パターンB：酒場クーポン または 記念グッズの詳細小窓（第2ウィンドウ）＋ 店舗選択小窓（第3ウィンドウ）
+        const isCoupon = (type === 'coupon');
+
+        stage.innerHTML = `
+          <!-- 1. 左上に残る選んだ特典名 -->
+          <div class="dq-stack-crumb">
+            <span>▶ ${item.title}</span>
+          </div>
+
+          <!-- 2. 第2ウィンドウ：特典の詳細・利用履歴・『つかう／うけとる』コマンド -->
+          <div class="dq-subwindow-step1 ${hasStep2 ? 'is-behind' : ''}" id="quest-subwin-1">
+            <div class="dq-title-plate">
+              <span>◆ ${isCoupon ? '酒場クーポンの詳細' : '記念グッズの詳細'}</span>
+            </div>
+
+            <div class="store-card-header" style="margin:0 -12px 10px -12px; padding:0 12px 10px 12px;">
+              <div class="store-name" style="font-size:17px;">${item.title}</div>
+            </div>
+
+            ${isCoupon ? `
+              <div class="dq-detail-kv-list" style="margin-bottom:10px;">
+                <div class="dq-detail-kv-row">
+                  <span class="dq-detail-key">達成条件</span>
+                  <span class="dq-detail-val">${item.condition}</span>
+                </div>
+                <div class="dq-detail-kv-row">
+                  <span class="dq-detail-key">特典内容</span>
+                  <span class="dq-detail-val">${item.rewardDesc}</span>
+                </div>
+              </div>
+
+              <div class="dq-history-box" style="margin-bottom:10px;">
+                <div style="color:var(--text-yellow); font-weight:bold; margin-bottom:4px; font-size:12.5px;">
+                  ◆ Mクーポン利用履歴（${item.historyCountText}）
+                </div>
+                ${item.history.length > 0 ? item.history.map(h => `
+                  <div class="dq-history-row">
+                    <span style="color:var(--text-white); font-weight:bold;">${h.storeName}</span>
+                    <span style="color:var(--text-dim); font-size:11.5px;">${h.usedAt}</span>
+                  </div>
+                `).join('') : `
+                  <div style="color:var(--text-dim); font-size:12px;">Mまだ利用履歴はありません</div>
+                `}
+              </div>
+
+              ${item.canUse ? `
+                <button type="button" class="dq-cmd-btn cmd-accent" id="btn-quest-open-step2" style="margin-bottom:4px;">
+                  <div class="dq-cmd-left">
+                    <span class="dq-cmd-cursor">▶</span>
+                    <span class="dq-cmd-label">M酒場を選んでクーポンを使う</span>
+                  </div>
+                  <div class="dq-cmd-right">
+                    <span class="dq-cmd-count">${item.remainText}</span>
+                  </div>
+                </button>
+              ` : ''}
+            ` : `
+              <div class="dq-detail-kv-list" style="margin-bottom:10px;">
+                <div class="dq-detail-kv-row">
+                  <span class="dq-detail-key">達成条件</span>
+                  <span class="dq-detail-val">${item.condition}</span>
+                </div>
+                <div class="dq-detail-kv-row">
+                  <span class="dq-detail-key">記念品</span>
+                  <span class="dq-detail-val">
+                    <strong style="color:var(--text-yellow);">${item.goodsName}</strong>
+                    <span style="font-size:12px; color:var(--text-dim);">（${item.stockText}）</span>
+                  </span>
+                </div>
+                <div class="dq-detail-kv-row">
+                  <span class="dq-detail-key">引換場所</span>
+                  <span class="dq-detail-val">${item.location}</span>
+                </div>
+                ${item.redeemedAt ? `
+                  <div class="dq-detail-kv-row">
+                    <span class="dq-detail-key">受取日時</span>
+                    <span class="dq-detail-val" style="color:var(--text-dim);">${item.redeemedAt}</span>
+                  </div>
+                ` : `
+                  <div class="dq-detail-kv-row">
+                    <span class="dq-detail-key">注意事項</span>
+                    <span class="dq-detail-val" style="font-size:12.5px; color:var(--text-dim);">${item.notice}</span>
+                  </div>
+                `}
+              </div>
+
+              ${item.canClaim ? `
+                <button type="button" class="dq-cmd-btn cmd-accent" id="btn-quest-open-step2" style="margin-bottom:4px;">
+                  <div class="dq-cmd-left">
+                    <span class="dq-cmd-cursor">▶</span>
+                    <span class="dq-cmd-label">M記念品を受け取る</span>
+                  </div>
+                  <div class="dq-cmd-right">
+                    <span class="dq-cmd-count">M店頭引換</span>
+                  </div>
+                </button>
+              ` : ''}
+            `}
+
+            <div class="dq-subwindow-footer">
+              <button type="button" class="dq-cancel-btn" id="btn-quest-close-1">◀ もどる</button>
+            </div>
+          </div>
+
+          <!-- 3. 第3ウィンドウ：『どの酒場で つかう？』（＝だれに？） -->
+          ${hasStep2 && isCoupon ? `
+            <div class="dq-subwindow-step2">
+              <div class="dq-title-plate" style="border-color:var(--border-gold); color:var(--text-yellow); background:#0e0b04;">
+                <span>どの酒場で つかう？</span>
+              </div>
+
+              <div style="font-size:12px; color:var(--text-dim); margin-bottom:8px;">
+                M※同一酒場でのクーポン利用はシーズン中1回限りです。
+              </div>
+              <ul class="dq-target-list">
+                <li>
+                  <button type="button" class="dq-option-btn" disabled style="width:100%; opacity:0.42; cursor:not-allowed;">
+                    <span class="dq-option-left">
+                      <span>・</span>
+                      <span class="dq-option-label">M沖縄酒場 シーサーの祠</span>
+                    </span>
+                    <span style="font-size:12px; color:var(--text-dim);">M利用済</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="dq-option-btn step2-use-store-btn" data-sname="M立呑み処 ドラゴンの髭" style="width:100%;">
+                    <span class="dq-option-left">
+                      <span style="color:var(--text-yellow);">▶</span>
+                      <span class="dq-option-label">M立呑み処 ドラゴンの髭</span>
+                    </span>
+                    <span class="dq-option-count">Mつかう</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="dq-option-btn step2-use-store-btn" data-sname="M隠れ家BAR 賢者の石" style="width:100%;">
+                    <span class="dq-option-left">
+                      <span style="color:var(--text-yellow);">▶</span>
+                      <span class="dq-option-label">M隠れ家BAR 賢者の石</span>
+                    </span>
+                    <span class="dq-option-count">Mつかう</span>
+                  </button>
+                </li>
+              </ul>
+
+              <div class="dq-subwindow-footer">
+                <button type="button" class="dq-cancel-btn" id="btn-quest-close-2">◀ もどる</button>
+              </div>
+            </div>
+          ` : ''}
+        `;
+
+        // 第2ウィンドウ内の「クーポンを使う／記念品を受け取る」ボタン
+        const openStep2Btn = document.getElementById('btn-quest-open-step2');
+        if (openStep2Btn) {
+          openStep2Btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.playSelectSE();
+            if (isCoupon) {
+              // クーポンの場合は第3ウィンドウ『どの酒場で つかう？』を重ねて開く
+              this.questCascadeStep2 = true;
+              this.typeMessage('＊「Mクーポンを利用する酒場を えらんでください。');
+              this.renderQuestCascadeStage();
+            } else {
+              // 記念グッズの場合はそのまま受取完了演出へ
+              this.showRedeemCompleteModal('goods', item, null);
+            }
+          });
+        }
+
+        // 後ろに控えた第2ウィンドウをタップしたら第3ウィンドウを閉じる
+        const subwin1 = document.getElementById('quest-subwin-1');
+        if (hasStep2 && subwin1) {
+          subwin1.addEventListener('click', () => {
+            this.stepBackCascade();
+          });
+        }
+
+        // 第2ウィンドウの「もどる」
+        const close1 = document.getElementById('btn-quest-close-1');
+        if (close1) {
+          close1.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.stepBackCascade();
+          });
+        }
+
+        // 第3ウィンドウの「もどる」
+        const close2 = document.getElementById('btn-quest-close-2');
+        if (close2) {
+          close2.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.stepBackCascade();
+          });
+        }
+
+        // 第3ウィンドウで酒場を選んだとき ➔ そのままドラクエ風完了演出へ！
+        stage.querySelectorAll('.step2-use-store-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.playSelectSE();
+            const sname = btn.dataset.sname;
+            this.showRedeemCompleteModal('coupon', item, sname);
+          });
+        });
+      }
+
+      /* ----------------------------------------------------------------------
+         ★ドラクエ風「クーポン使用完了／記念品受取完了」ファンファーレ＆メッセージ演出
+         ---------------------------------------------------------------------- */
+      showRedeemCompleteModal(type, item, storeName) {
+        this.closeCascade();
+
+        const existing = document.getElementById('mock-redeem-complete-modal');
+        if (existing) existing.remove();
+
+        const isCoupon = (type === 'coupon');
+
+        // モックデータの状態を「利用済／受取済」に更新（閉じると一覧でも反転・押下不可になる）
+        if (isCoupon) {
+          item.statusText = 'M利用済';
+          item.statusClass = 'status-locked';
+          item.isDone = true;
+          item.isAccent = false;
+          item.canUse = false;
+          item.historyCountText = 'M2 / M2 軒';
+          item.history.push({ storeName: storeName, usedAt: 'Mいまさっき' });
+        } else {
+          item.statusText = 'M受取済';
+          item.statusClass = 'status-locked';
+          item.isDone = true;
+          item.isAccent = false;
+          item.canClaim = false;
+          item.redeemedAt = 'Mいまさっき';
+        }
+
+        const overlay = document.createElement('div');
+        overlay.className = 'dq-cascade-overlay';
+        overlay.id = 'mock-redeem-complete-modal';
+
+        const lines = isCoupon ? [
+          '＊「M勇者ヨイドレは 酒場クーポンを つかった！',
+          `＊「【${storeName}】での クーポン利用が 完了しました！`
+        ] : [
+          `＊「M勇者ヨイドレは 『${item.goodsName}』を うけとった！`,
+          `＊「【${item.title}】の 引き換えが 完了しました！`
+        ];
+
+        overlay.innerHTML = `
+          <div class="dq-window gold-window" style="width:100%; max-width:400px; padding:24px 14px 14px 14px;">
+            <div class="dq-title-plate">
+              <span>◆ ${isCoupon ? 'クーポン使用完了' : '記念品受取完了'}</span>
+            </div>
+
+            <!-- 上段：使用した店舗名または記念品名（左右接合の二重下線・赤いチップなし） -->
+            <div class="store-card-header">
+              <div class="store-name" style="font-size:18px;">
+                ${isCoupon ? storeName : item.goodsName}
+              </div>
+            </div>
+
+            <!-- 中央：ドンッ！と押されるUSEDスタンプ刻印 -->
+            <div class="dq-stamp-box">
+              <div class="dq-stamp-img" title="M-USED"></div>
+            </div>
+
+            <!-- 下段：ドラクエ風メッセージログ枠（1文字ずつタイプ表示） -->
+            <div id="mock-redeem-log" style="background:#000; border:3px double var(--border-white); border-radius:6px; padding:12px; min-height:105px; font-size:14.5px; line-height:1.75; color:var(--text-white); margin-bottom:12px;"></div>
+
+            <!-- 確認して閉じるコマンドボタン（勝手に閉じない） -->
+            <button type="button" class="dq-cmd-btn cmd-accent" id="btn-redeem-complete-done" style="justify-content:center;">
+              <div class="dq-cmd-left">
+                <span class="dq-cmd-cursor">▶</span>
+                <span class="dq-cmd-label">M確認して冒険の書へもどる</span>
+              </div>
+            </button>
+          </div>
+        `;
+
+        document.body.appendChild(overlay);
+
+        // スタンプ音＋8bitファンファーレ再生
+        this.playStampSE();
+        setTimeout(() => {
+          this.playFanfareSE();
+        }, 120);
+
+        const logBox = document.getElementById('mock-redeem-log');
+        let lineIdx = 0;
+        let charIdx = 0;
+        let curEl = null;
+        let timer = null;
+        let finished = false;
+
+        const showAll = () => {
+          if (finished) return;
+          finished = true;
+          if (timer) clearTimeout(timer);
+          logBox.innerHTML = lines.map((l, idx) => `
+            <div style="margin-bottom:6px; color:${idx === 0 ? 'var(--text-yellow)' : 'var(--text-white)'};">${l}</div>
+          `).join('');
+        };
+
+        const stepChar = () => {
+          if (finished) return;
+          if (lineIdx >= lines.length) {
+            finished = true;
+            return;
+          }
+          const text = lines[lineIdx];
+          if (charIdx === 0) {
+            curEl = document.createElement('div');
+            curEl.style.marginBottom = '6px';
+            curEl.style.color = lineIdx === 0 ? 'var(--text-yellow)' : 'var(--text-white)';
+            logBox.appendChild(curEl);
+          }
+          if (charIdx < text.length) {
+            curEl.textContent += text.charAt(charIdx);
+            charIdx++;
+            timer = setTimeout(stepChar, 28);
+          } else {
+            lineIdx++;
+            charIdx = 0;
+            timer = setTimeout(stepChar, 220);
+          }
+        };
+
+        timer = setTimeout(stepChar, 180);
+
+        overlay.addEventListener('click', (e) => {
+          if (!finished && e.target.id !== 'btn-redeem-complete-done') {
+            showAll();
+          }
+        });
+
+        document.getElementById('btn-redeem-complete-done').addEventListener('click', () => {
+          if (timer) clearTimeout(timer);
+          this.playSelectSE();
+          overlay.remove();
+          this.renderView('quest-book');
+        });
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      new SmartphoneDqMock();
+    });
+  </script>
+</body>
+</html>

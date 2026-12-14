@@ -202,11 +202,11 @@ window.extractClaimTierParam = extractClaimTierParam;
  */
 function formatPriceDisplay(price, isQuest = false) {
   if (price === null || price === undefined || price === '') {
-    return isQuest ? { text: '🟢 無料', hasTax: false, isFree: true } : null;
+    return isQuest ? { text: '参加無料', hasTax: false, isFree: true } : null;
   }
   const str = String(price).trim();
   if (str === '0' || str === '0円' || str === '無料' || str === 'なし' || str === '不要') {
-    return isQuest ? { text: '🟢 無料', hasTax: false, isFree: true } : null;
+    return isQuest ? { text: '参加無料', hasTax: false, isFree: true } : null;
   }
 
   const hasTax = str.includes('税込');
@@ -258,6 +258,10 @@ class YoidoreQuestApp {
       organizer: false,
       searchQuery: ''
     };
+
+    // ドラクエ風カスケードサブウィンドウ状態
+    this.cascadeState = null;
+    this.questCascadeState = null;
 
     // 特典達成QRから直接アクセス時はスタートオーバーレイを即座に非表示
     if (hasClaimTier) {
@@ -955,6 +959,16 @@ class YoidoreQuestApp {
       });
     }
 
+    // カスケード（多段ウィンドウ）背景タップで1段階戻る
+    const cascadeOverlay = document.getElementById('cascade-overlay');
+    if (cascadeOverlay) {
+      cascadeOverlay.addEventListener('click', (e) => {
+        if (e.target.id === 'cascade-overlay') {
+          this.stepBackCascade();
+        }
+      });
+    }
+
     // スティッキー絞り込みバーのタップで最上部（絞り込みフォーム）へスムーズスクロール
     const stickyBar = document.getElementById('sticky-filter-bar');
     if (stickyBar) {
@@ -986,6 +1000,8 @@ class YoidoreQuestApp {
       item.addEventListener('click', (e) => {
         const targetView = item.dataset.targetView;
         if (window.debugLog) window.debugLog('🖱️ ナビクリック: ' + targetView);
+
+        this.closeCascade();
 
         if (targetView === 'qr-scan' || item.id === 'nav-btn-qr-scan') {
           e.preventDefault();
@@ -1024,95 +1040,18 @@ class YoidoreQuestApp {
   updateStickyFilterBar() {
     const stickyBar = document.getElementById('sticky-filter-bar');
     if (!stickyBar) return;
-
-    if (this.currentView !== 'stores') {
-      stickyBar.classList.add('hidden');
-      return;
-    }
-
-    // 絞り込み条件ウィンドウが画面上部にスクロールアウトしたかを判定
-    const filterWindow = document.getElementById('store-filter-window');
-    let shouldShow = false;
-    
-    if (filterWindow) {
-      const rect = filterWindow.getBoundingClientRect();
-      // ウィンドウの下端がヘッダー（46px）の下を通過したら表示
-      shouldShow = rect.bottom <= 50;
-    } else {
-      const scrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
-      shouldShow = scrollY > 150;
-    }
-
-    if (shouldShow) {
-      stickyBar.classList.remove('hidden');
-    } else {
-      stickyBar.classList.add('hidden');
-    }
-
-    // 条件タグのテキスト生成
-    const tagsContainer = document.getElementById('sticky-filter-tags');
-    if (tagsContainer) {
-      const activeTags = [];
-      if (this.filters.area !== 'ALL') {
-        const areaTagLabel = this.filters.area === '駅前' ? '駅前（三軒家周辺）' : this.filters.area;
-        activeTags.push(`<span class="sticky-tag-item">📍 ${areaTagLabel}</span>`);
-      }
-      if (this.filters.category !== 'ALL') activeTags.push(`<span class="sticky-tag-item">${this.filters.category}</span>`);
-      if (this.filters.style !== 'ALL') activeTags.push(`<span class="sticky-tag-item">🪑 ${this.filters.style}</span>`);
-      if (this.filters.type !== 'ALL') activeTags.push(`<span class="sticky-tag-item">🍺 ${this.filters.type}</span>`);
-      if (this.filters.takeout === 'YES') activeTags.push(`<span class="sticky-tag-item">テイクアウト</span>`);
-      if (this.filters.openToday) {
-        const isCoupon = window.questApi?.currentSeason?.statusInfo?.isCouponUsable;
-        activeTags.push(`<span class="sticky-tag-item text-green">${isCoupon ? 'クーポン利用可' : '対応中'}</span>`);
-      }
-      if (this.filters.quest) activeTags.push(`<span class="sticky-tag-item" style="color:#f472b6;">お遊びゲーム</span>`);
-      if (this.filters.organizer) activeTags.push(`<span class="sticky-tag-item" style="color:#93c5fd;">運営店</span>`);
-      if (this.filters.searchQuery) activeTags.push(`<span class="sticky-tag-item">🔎 ${this.filters.searchQuery}</span>`);
-
-      let count = 0;
-      count = this.getStores().filter(store => {
-        if (this.filters.organizer && !store.isOrganizer) return false;
-        if (this.filters.area !== 'ALL') {
-          if (this.filters.area === '駅前') {
-            if (!['駅前', '三軒家東', '三軒家西'].includes(store.area)) return false;
-          } else if (store.area !== this.filters.area) {
-            return false;
-          }
-        }
-        if (this.filters.category !== 'ALL' && store.category !== this.filters.category) return false;
-        if (this.filters.style !== 'ALL' && store.style !== this.filters.style) return false;
-        if (this.filters.type !== 'ALL' && store.type !== this.filters.type) return false;
-        if (this.filters.takeout === 'YES' && !store.isTakeout) return false;
-        if (this.filters.openToday && !store.isOpenToday) return false;
-        if (this.filters.quest && !store.isQuestActive) return false;
-        if (this.filters.searchQuery) {
-          const q = this.filters.searchQuery.toLowerCase().trim();
-          return store.name.toLowerCase().includes(q) || store.catchphrase.toLowerCase().includes(q);
-        }
-        return true;
-      }).length;
-
-      if (activeTags.length > 0) {
-        tagsContainer.innerHTML = `
-          <span class="sticky-icon">🔍</span>
-          <div style="display:flex; gap:4px; align-items:center; overflow:hidden;">
-            ${activeTags.join('')}
-            <span style="font-size:12px; color:#ffffff; font-weight:bold; margin-left:4px;">(${count}軒)</span>
-          </div>
-        `;
-      } else {
-        tagsContainer.innerHTML = `
-          <span class="sticky-icon">🍺</span>
-          <span>全酒場一覧 (${count}軒)</span>
-        `;
-      }
-    }
+    // ドラクエ風シンプルUIでは酒場一覧上部の絞り込みバーを表示しない
+    stickyBar.classList.add('hidden');
   }
 
   /* ------------------------------------------------------------------------
    * 1つ前の画面に戻る処理
    * ------------------------------------------------------------------------ */
   goBack() {
+    if (this.cascadeState || this.questCascadeState) {
+      this.stepBackCascade();
+      return;
+    }
     this.playBackSE();
     if (window.history.length > 1) {
       window.history.back();
@@ -1185,6 +1124,7 @@ class YoidoreQuestApp {
    * 画面遷移とメッセージ更新
    * ------------------------------------------------------------------------ */
   navigateTo(view, extraData = null, isPopState = false) {
+    this.closeCascade();
     if (view === 'map') {
       const mapUrl = window.APP_CONFIG?.mapUrl || 'https://maps.app.goo.gl/SqskFzoxuso7NwwL8';
       window.open(mapUrl, '_blank');
@@ -1276,7 +1216,7 @@ class YoidoreQuestApp {
 
   // アプリ共通フッターバージョン表示HTML
   getFooterVersionHTML() {
-    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.14.03';
+    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.14.04';
     return `
       <div class="app-footer-version">
         <div>大正酔いどれクエスト 公式ガイド</div>
@@ -1343,8 +1283,20 @@ class YoidoreQuestApp {
   }
 
   /* ------------------------------------------------------------------------
-   * 3.1 トップ画面 (酒場案内所)
+   * 3.1 トップ画面 (酒場案内所 - スマホ版ドラクエ風コマンド＆カスケードウィンドウ)
    * ------------------------------------------------------------------------ */
+  matchesArea(store, areaValue) {
+    if (!areaValue || areaValue === 'ALL') return true;
+    if (areaValue === '駅前') {
+      return ['駅前', '三軒家東', '三軒家西'].includes(store.area);
+    }
+    return store.area === areaValue;
+  }
+
+  getAreaDisplayLabel(area) {
+    return area === '駅前' ? '駅前（三軒家周辺）' : area;
+  }
+
   renderTopView(container) {
     const allStores = this.getStores();
     const organizerCount = allStores.filter(s => s.isOrganizer).length;
@@ -1363,23 +1315,23 @@ class YoidoreQuestApp {
 
     // 開催ステータスに応じた動的メッセージ設定
     const statusInfo = currentSeason.statusInfo;
-    let topMessage = '大正酔いどれクエストへようこそ！コマンドを選んで酒場を探そう！楽しみ方は下の【冒険の心得】をチェック！';
+    let topMessage = '＊「大正酔いどれクエストへ ようこそ！\n　コマンドを えらんで 冒険をはじめよう！';
 
     if (statusInfo) {
       const seasonTitle = currentSeason.name ? `【${currentSeason.name}】` : 'イベント';
       if (statusInfo.isBeforeEvent) {
         const startFormatted = currentSeason.start_date ? this.formatDateWithDay(currentSeason.start_date) : '';
         const daysUntilText = (statusInfo.daysUntilEventStart !== undefined) ? `（開幕まであと${statusInfo.daysUntilEventStart}日）` : '';
-        topMessage = `【開催準備中】${seasonTitle}は ${startFormatted} からスタート！${daysUntilText}コマンドを選んで酒場を予習しよう！`;
+        topMessage = `＊「【開催準備中】${seasonTitle}は ${startFormatted} からスタート！${daysUntilText}\n　コマンドを えらんで 酒場を予習しよう！`;
       } else if (statusInfo.isEventActive) {
         const activeTitle = currentSeason.name ? `【${currentSeason.name} 開催中！】` : '【イベント開催中！】';
         const daysLeftText = (statusInfo.daysLeftEvent !== undefined) ? `（残り${statusInfo.daysLeftEvent}日）` : '';
-        topMessage = `${activeTitle}${daysLeftText}コマンドを選んで酒場を探そう！`;
+        topMessage = `＊「${activeTitle}${daysLeftText}\n　コマンドを えらんで 酒場をさがそう！`;
       } else if (statusInfo.isCouponUsable) {
         const couponEndStr = currentSeason.coupon_valid_until ? `利用期限は${this.formatShortDateWithDay(currentSeason.coupon_valid_until)}まで！` : '';
-        topMessage = `【酒場クーポン利用期間中】${couponEndStr}コマンドを選んで酒場を探そう！`;
+        topMessage = `＊「【酒場クーポン利用期間中】${couponEndStr}\n　コマンドを えらんで 酒場をさがそう！`;
       } else if (statusInfo.isExpired) {
-        topMessage = currentSeason.name ? `${currentSeason.name}は終了しました。ご参加ありがとうございました！` : 'イベントは終了しました。ご参加ありがとうございました！';
+        topMessage = currentSeason.name ? `＊「${currentSeason.name}は 終了しました。ご参加ありがとうございました！` : '＊「イベントは 終了しました。ご参加ありがとうございました！';
       }
     }
 
@@ -1388,79 +1340,51 @@ class YoidoreQuestApp {
     }
 
     container.innerHTML = `
-      <!-- コマンド選択 -->
-      <div class="rpg-window gold-border">
-        <div class="rpg-window-header">
-          <span>▶ コマンド選択</span>
+      <!-- スマホ版ドラクエ風 コマンドウィンドウ (縦1列リスト) -->
+      <div class="dq-window gold-window" style="margin-top: 10px;">
+        <div class="dq-title-plate">◆ コマンド</div>
+        <div class="dq-command-list">
+          <button type="button" class="dq-cmd-btn cmd-accent" data-action="quest">
+            <span class="cmd-text">お遊びゲームに挑む</span>
+            <span class="cmd-count">${questCount}軒</span>
+          </button>
+          <button type="button" class="dq-cmd-btn cmd-accent" data-action="today">
+            <span class="cmd-text">${statusInfo?.isCouponUsable ? 'クーポンが使える酒場' : 'どれクエ対応中の酒場'}</span>
+            <span class="cmd-count">${openCount}軒</span>
+          </button>
+          <button type="button" class="dq-cmd-btn" data-action="area">
+            <span class="cmd-text">エリアから探す</span>
+            <span class="cmd-count">${areaCount}エリア</span>
+          </button>
+          <button type="button" class="dq-cmd-btn" data-action="category">
+            <span class="cmd-text">酒場の種類から探す</span>
+            <span class="cmd-count">${catCount}種類</span>
+          </button>
+          <button type="button" class="dq-cmd-btn" data-action="style">
+            <span class="cmd-text">席スタイルから探す</span>
+            <span class="cmd-count">${styleCount}種</span>
+          </button>
+          <button type="button" class="dq-cmd-btn" data-action="type">
+            <span class="cmd-text">酔いどれタイプから探す</span>
+            <span class="cmd-count">${typeCount}種</span>
+          </button>
+          <button type="button" class="dq-cmd-btn" data-action="takeout">
+            <span class="cmd-text">テイクアウトOKな酒場</span>
+            <span class="cmd-count">${takeoutCount}軒</span>
+          </button>
+          <button type="button" class="dq-cmd-btn" data-action="organizer">
+            <span class="cmd-text">運営店一覧</span>
+            <span class="cmd-count">${organizerCount}軒</span>
+          </button>
         </div>
-        <ul class="command-list">
-          <li class="command-item" data-action="quest">
-            <div class="command-item-left">
-              <span class="command-cursor">▶</span>
-              <span class="command-label">お遊びゲームに挑む</span>
-            </div>
-            <span class="command-badge">${questCount}軒</span>
-          </li>
-          <li class="command-item" data-action="area">
-            <div class="command-item-left">
-              <span class="command-cursor">▶</span>
-              <span class="command-label">エリアから探す</span>
-            </div>
-            <span class="command-badge">${areaCount}エリア</span>
-          </li>
-          <li class="command-item" data-action="category">
-            <div class="command-item-left">
-              <span class="command-cursor">▶</span>
-              <span class="command-label">酒場の種類から探す</span>
-            </div>
-            <span class="command-badge">${catCount}種類</span>
-          </li>
-          <li class="command-item" data-action="style">
-            <div class="command-item-left">
-              <span class="command-cursor">▶</span>
-              <span class="command-label">席スタイルから探す</span>
-            </div>
-            <span class="command-badge">${styleCount}スタイル</span>
-          </li>
-          <li class="command-item" data-action="type">
-            <div class="command-item-left">
-              <span class="command-cursor">▶</span>
-              <span class="command-label">酔いどれタイプから探す</span>
-            </div>
-            <span class="command-badge">${typeCount}タイプ</span>
-          </li>
-          <li class="command-item" data-action="today">
-            <div class="command-item-left">
-              <span class="command-cursor">▶</span>
-              <span class="command-label">${statusInfo?.isCouponUsable ? 'クーポンが使える酒場' : 'どれクエ対応中の酒場'}</span>
-            </div>
-            <span class="command-badge">${openCount}軒</span>
-          </li>
-          <li class="command-item" data-action="takeout">
-            <div class="command-item-left">
-              <span class="command-cursor">▶</span>
-              <span class="command-label">テイクアウトOKな酒場</span>
-            </div>
-            <span class="command-badge">${takeoutCount}軒</span>
-          </li>
-          <li class="command-item" data-action="organizer">
-            <div class="command-item-left">
-              <span class="command-cursor">▶</span>
-              <span class="command-label">運営店一覧</span>
-            </div>
-            <span class="command-badge">${organizerCount}軒</span>
-          </li>
-        </ul>
       </div>
 
-      <!-- 冒険の心得（常時オープン表示） -->
-      <div class="rpg-window gold-border" style="margin-top:14px;">
-        <div class="rpg-window-header">
-          <span>📜 冒険の心得</span>
-        </div>
-        <div style="padding:10px 6px 8px; display:flex; flex-direction:column; gap:12px;">
+      <!-- 冒険の心得ウィンドウ -->
+      <div class="dq-window" style="margin-top: 20px;">
+        <div class="dq-title-plate">◆ 冒険の心得</div>
+        <div style="display:flex; flex-direction:column; gap:10px; margin-top:4px;">
           ${overviewText ? `
-            <div class="guide-overview-box" style="background:rgba(15, 23, 42, 0.75); border:1px solid rgba(250, 204, 21, 0.35); border-radius:6px; padding:10px 12px; font-size:13px; line-height:1.65; color:#f8fafc;">
+            <div style="background: rgba(255,255,255,0.05); border: 1px solid rgba(247,208,112,0.4); border-radius: 6px; padding: 10px 12px; font-size: 13px; line-height: 1.65;">
               ${this.escapeHtml(overviewText).replace(/\n/g, '<br>')}
             </div>
           ` : ''}
@@ -1469,7 +1393,7 @@ class YoidoreQuestApp {
             <div class="guide-step-card">
               <div class="guide-step-header">
                 <span>${idx === 0 ? '⚔️' : (idx === 1 ? '📱' : '🎁')}</span>
-                <span>${this.escapeHtml(st.step || `其の${idx+1}`)}【${this.escapeHtml(st.title || '')}】</span>
+                <span>${this.escapeHtml(st.step || `其の${idx + 1}`)}【${this.escapeHtml(st.title || '')}】</span>
               </div>
               <div class="guide-step-desc">${this.escapeHtml(st.desc || '')}</div>
             </div>
@@ -1477,12 +1401,8 @@ class YoidoreQuestApp {
 
           ${rulesNotes ? `
             <div class="guide-rules-box">
-              <div class="guide-rules-title">
-                <i class="fa-solid fa-shield-halved"></i> 冒険の心得（注意事項）
-              </div>
-              <div class="guide-rules-content">
-                ${this.escapeHtml(rulesNotes).replace(/\n/g, '<br>')}
-              </div>
+              <div class="guide-rules-title">⚠️ 注意事項</div>
+              <div class="guide-rules-content">${this.escapeHtml(rulesNotes).replace(/\n/g, '<br>')}</div>
             </div>
           ` : ''}
         </div>
@@ -1491,38 +1411,374 @@ class YoidoreQuestApp {
       ${this.getFooterVersionHTML()}
     `;
 
-    // コマンドクリックイベント
-    container.querySelectorAll('.command-item').forEach(item => {
-      item.addEventListener('mouseenter', () => this.playCursorSE());
-      item.addEventListener('click', () => {
+    // コマンドクリックイベント (カスケードウィンドウを展開)
+    container.querySelectorAll('.dq-cmd-btn').forEach(btn => {
+      btn.addEventListener('mouseenter', () => this.playCursorSE());
+      btn.addEventListener('click', () => {
         this.playSelectSE();
-        const action = item.dataset.action;
-        if (action === 'area') this.navigateTo('area');
-        else if (action === 'category') this.navigateTo('category');
-        else if (action === 'style') this.navigateTo('style');
-        else if (action === 'type') this.navigateTo('type');
-        else if (action === 'today') {
-          this.resetFilters();
-          this.filters.openToday = true;
-          this.navigateTo('stores');
-        }
-        else if (action === 'quest') {
-          this.resetFilters();
-          this.filters.quest = true;
-          this.navigateTo('stores');
-        }
-        else if (action === 'organizer') {
-          this.resetFilters();
-          this.filters.organizer = true;
-          this.navigateTo('stores');
-        }
-        else if (action === 'takeout') {
-          this.resetFilters();
-          this.filters.takeout = 'YES';
-          this.navigateTo('stores');
+        const action = btn.dataset.action;
+        this.openCascadeStep1(action);
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+   * ドラクエ風カスケード（多段重なり）サブウィンドウ制御 (案内所)
+   * ------------------------------------------------------------------------ */
+  getCascadeCommandDef(cmdKey) {
+    const allStores = this.getStores();
+    const areas = this.getAreas();
+    const isCouponPhase = Boolean(window.questApi?.currentSeason?.statusInfo?.isCouponUsable);
+
+    switch (cmdKey) {
+      case 'area':
+        return {
+          cmdTitle: 'エリアから探す',
+          step1Title: 'どのエリアを さがす？',
+          hasStep2: true,
+          choices: areas.map(area => ({
+            id: area,
+            label: this.getAreaDisplayLabel(area),
+            count: `${allStores.filter(s => this.matchesArea(s, area)).length}軒`,
+            filterKey: 'area',
+            filterVal: area
+          }))
+        };
+      case 'category':
+        return {
+          cmdTitle: '酒場の種類から探す',
+          step1Title: 'どのジャンルを さがす？',
+          hasStep2: true,
+          choices: this.getCategories().map(cat => ({
+            id: cat,
+            label: cat,
+            count: `${allStores.filter(s => s.category === cat).length}軒`,
+            filterKey: 'category',
+            filterVal: cat
+          }))
+        };
+      case 'style':
+        return {
+          cmdTitle: '席スタイルから探す',
+          step1Title: 'どのスタイルで のむ？',
+          hasStep2: true,
+          choices: this.getStyles().map(st => ({
+            id: st,
+            label: st,
+            count: `${allStores.filter(s => s.style === st).length}軒`,
+            filterKey: 'style',
+            filterVal: st
+          }))
+        };
+      case 'type':
+        return {
+          cmdTitle: '酔いどれタイプから探す',
+          step1Title: 'どのタイプで のむ？',
+          hasStep2: true,
+          choices: this.getTypes().map(tp => ({
+            id: tp,
+            label: tp,
+            count: `${allStores.filter(s => s.type === tp).length}軒`,
+            filterKey: 'type',
+            filterVal: tp
+          }))
+        };
+      case 'quest':
+        return {
+          cmdTitle: 'お遊びゲームに挑む',
+          step1Title: 'どのエリアで いどむ？',
+          hasStep2: false,
+          baseFilter: { quest: true },
+          choices: [
+            {
+              id: 'ALL',
+              label: 'すべてのエリア',
+              count: `${allStores.filter(s => s.isQuestActive).length}軒`,
+              filterKey: 'area',
+              filterVal: 'ALL'
+            },
+            ...areas.map(area => ({
+              id: area,
+              label: this.getAreaDisplayLabel(area),
+              count: `${allStores.filter(s => s.isQuestActive && this.matchesArea(s, area)).length}軒`,
+              filterKey: 'area',
+              filterVal: area
+            }))
+          ]
+        };
+      case 'today':
+        return {
+          cmdTitle: isCouponPhase ? 'クーポンが使える酒場' : 'どれクエ対応中の酒場',
+          step1Title: 'どのエリアから さがす？',
+          hasStep2: false,
+          baseFilter: { openToday: true },
+          choices: [
+            {
+              id: 'ALL',
+              label: 'すべてのエリア',
+              count: `${allStores.filter(s => s.isOpenToday).length}軒`,
+              filterKey: 'area',
+              filterVal: 'ALL'
+            },
+            ...areas.map(area => ({
+              id: area,
+              label: this.getAreaDisplayLabel(area),
+              count: `${allStores.filter(s => s.isOpenToday && this.matchesArea(s, area)).length}軒`,
+              filterKey: 'area',
+              filterVal: area
+            }))
+          ]
+        };
+      case 'takeout':
+        return {
+          cmdTitle: 'テイクアウトOKな酒場',
+          step1Title: 'どのエリアから さがす？',
+          hasStep2: false,
+          baseFilter: { takeout: 'YES' },
+          choices: [
+            {
+              id: 'ALL',
+              label: 'すべてのエリア',
+              count: `${allStores.filter(s => s.isTakeout).length}軒`,
+              filterKey: 'area',
+              filterVal: 'ALL'
+            },
+            ...areas.map(area => ({
+              id: area,
+              label: this.getAreaDisplayLabel(area),
+              count: `${allStores.filter(s => s.isTakeout && this.matchesArea(s, area)).length}軒`,
+              filterKey: 'area',
+              filterVal: area
+            }))
+          ]
+        };
+      case 'organizer':
+        return {
+          cmdTitle: '運営店一覧',
+          step1Title: 'どの条件で みる？',
+          hasStep2: false,
+          baseFilter: { organizer: true },
+          choices: [
+            {
+              id: 'ALL',
+              label: 'すべての運営店を見る',
+              count: `${allStores.filter(s => s.isOrganizer).length}軒`,
+              filterKey: null,
+              filterVal: null
+            },
+            {
+              id: 'OPEN',
+              label: isCouponPhase ? 'クーポンが使える運営店のみ' : 'いま対応中の運営店のみ',
+              count: `${allStores.filter(s => s.isOrganizer && s.isOpenToday).length}軒`,
+              filterKey: 'openToday',
+              filterVal: true
+            }
+          ]
+        };
+      default:
+        return null;
+    }
+  }
+
+  openCascadeStep1(cmdKey) {
+    const def = this.getCascadeCommandDef(cmdKey);
+    if (!def) return;
+
+    this.questCascadeState = null;
+    this.cascadeState = {
+      cmdKey,
+      def,
+      step1Choice: null
+    };
+
+    this.typeMessage(`＊「${def.step1Title}`);
+    this.renderCascadeStage();
+  }
+
+  openCascadeStep2(choiceObj) {
+    if (!this.cascadeState) return;
+    const def = this.cascadeState.def;
+
+    // Step2が無いコマンド（お遊びゲーム・対応中・テイクアウト・運営店）はそのまま酒場一覧へ
+    if (!def.hasStep2) {
+      this.resetFilters();
+      if (def.baseFilter) {
+        Object.assign(this.filters, def.baseFilter);
+      }
+      if (choiceObj.filterKey) {
+        this.filters[choiceObj.filterKey] = choiceObj.filterVal;
+      }
+      this.closeCascade();
+      this.navigateTo('stores');
+      return;
+    }
+
+    // Step2（「どの酒場を？」の重なりウィンドウ）を開く
+    this.cascadeState.step1Choice = choiceObj;
+    this.typeMessage(`＊「【${choiceObj.label}】の どの酒場を みる？`);
+    this.renderCascadeStage();
+  }
+
+  stepBackCascade() {
+    if (this.questCascadeState) {
+      this.playBackSE();
+      if (this.questCascadeState.step === 2) {
+        this.questCascadeState.step = 1;
+        this.typeMessage(`＊「【${this.questCascadeState.tier.title}】の 詳細です。`);
+        this.renderQuestCascadeStage();
+      } else {
+        this.closeCascade();
+      }
+      return;
+    }
+    if (!this.cascadeState) return;
+    this.playBackSE();
+    if (this.cascadeState.step1Choice) {
+      // Step2 から Step1 に戻る
+      this.cascadeState.step1Choice = null;
+      this.typeMessage(`＊「${this.cascadeState.def.step1Title}`);
+      this.renderCascadeStage();
+    } else {
+      // Step1 から 案内所トップに戻る
+      this.closeCascade();
+      this.typeMessage('＊「コマンドを えらんで 冒険をはじめよう！');
+    }
+  }
+
+  closeCascade() {
+    this.cascadeState = null;
+    this.questCascadeState = null;
+    const overlay = document.getElementById('cascade-overlay');
+    const stage = document.getElementById('cascade-stage');
+    if (overlay) overlay.classList.add('hidden');
+    if (stage) stage.innerHTML = '';
+  }
+
+  renderCascadeStage() {
+    const overlay = document.getElementById('cascade-overlay');
+    const stage = document.getElementById('cascade-stage');
+    if (!overlay || !stage || !this.cascadeState) return;
+
+    overlay.classList.remove('hidden');
+    const s = this.cascadeState;
+    const def = s.def;
+    const hasStep2Open = Boolean(s.step1Choice);
+    const isCouponPhase = Boolean(window.questApi?.currentSeason?.statusInfo?.isCouponUsable);
+
+    const step1ButtonsHtml = def.choices.map(c => {
+      const isSelected = s.step1Choice && s.step1Choice.id === c.id;
+      return `
+        <button type="button" class="dq-cmd-btn ${isSelected ? 'is-selected' : ''}" data-choice-id="${this.escapeHtml(c.id)}">
+          <span class="cmd-text">${this.escapeHtml(c.label)}</span>
+          <span class="cmd-count">${this.escapeHtml(c.count)}</span>
+        </button>
+      `;
+    }).join('');
+
+    let step2Html = '';
+    if (hasStep2Open) {
+      const allStores = this.getStores();
+      const step1Stores = allStores.filter(st => {
+        if (s.step1Choice.filterKey === 'area') return this.matchesArea(st, s.step1Choice.filterVal);
+        return st[s.step1Choice.filterKey] === s.step1Choice.filterVal;
+      });
+      const allCount = step1Stores.length;
+      const openCount = step1Stores.filter(st => st.isOpenToday).length;
+      const questCount = step1Stores.filter(st => st.isQuestActive).length;
+      const takeoutCount = step1Stores.filter(st => st.isTakeout).length;
+
+      step2Html = `
+        <div class="dq-window gold-window dq-subwindow-step2">
+          <div class="dq-title-plate">◆ どの酒場を？</div>
+          <div style="font-size:12px; color:var(--text-yellow); font-weight:bold; margin-bottom:8px; text-align:center;">
+            選択中：【${this.escapeHtml(s.step1Choice.label)}】
+          </div>
+          <div class="dq-sub-grid">
+            <button type="button" class="dq-cmd-btn cmd-accent" data-step2="ALL">
+              <span class="cmd-text">すべての酒場を見る</span>
+              <span class="cmd-count">${allCount}軒</span>
+            </button>
+            <button type="button" class="dq-cmd-btn" data-step2="OPEN">
+              <span class="cmd-text">${isCouponPhase ? 'クーポンが使える酒場のみ' : 'いま対応中の酒場のみ'}</span>
+              <span class="cmd-count">${openCount}軒</span>
+            </button>
+            <button type="button" class="dq-cmd-btn" data-step2="QUEST">
+              <span class="cmd-text">お遊びゲームがある酒場</span>
+              <span class="cmd-count">${questCount}軒</span>
+            </button>
+            <button type="button" class="dq-cmd-btn" data-step2="TAKEOUT">
+              <span class="cmd-text">テイクアウトOKな酒場</span>
+              <span class="cmd-count">${takeoutCount}軒</span>
+            </button>
+          </div>
+          <button type="button" class="dq-cancel-btn" id="btn-cascade-back-step2">◀ もどる</button>
+        </div>
+      `;
+    }
+
+    stage.innerHTML = `
+      <!-- 親コマンドの小窓（左上パンくず） -->
+      <div class="dq-stack-crumb">
+        <span>▶</span>
+        <span>${this.escapeHtml(def.cmdTitle)}</span>
+      </div>
+
+      <!-- 第1階層サブウィンドウ (縦1列リスト) -->
+      <div class="dq-window gold-window dq-subwindow-step1 ${hasStep2Open ? 'is-behind' : ''}">
+        <div class="dq-title-plate">◆ ${this.escapeHtml(def.step1Title)}</div>
+        <div class="dq-sub-grid">
+          ${step1ButtonsHtml}
+        </div>
+        <button type="button" class="dq-cancel-btn" id="btn-cascade-back-step1">◀ もどる</button>
+      </div>
+
+      <!-- 第2階層サブウィンドウ（重なって前面に出現） -->
+      ${step2Html}
+    `;
+
+    // Step1 の選択肢クリック
+    stage.querySelectorAll('.dq-subwindow-step1 .dq-cmd-btn').forEach(btn => {
+      btn.addEventListener('mouseenter', () => this.playCursorSE());
+      btn.addEventListener('click', () => {
+        this.playSelectSE();
+        const cid = btn.dataset.choiceId;
+        const choiceObj = def.choices.find(c => c.id === cid);
+        if (choiceObj) {
+          this.openCascadeStep2(choiceObj);
         }
       });
     });
+
+    // Step1 もどるボタン
+    const back1 = document.getElementById('btn-cascade-back-step1');
+    if (back1) {
+      back1.addEventListener('click', () => this.stepBackCascade());
+    }
+
+    // Step2 の選択肢クリック（最終決定 ➔ 酒場一覧へ）
+    stage.querySelectorAll('.dq-subwindow-step2 .dq-cmd-btn').forEach(btn => {
+      btn.addEventListener('mouseenter', () => this.playCursorSE());
+      btn.addEventListener('click', () => {
+        this.playSelectSE();
+        const mode = btn.dataset.step2;
+        this.resetFilters();
+        if (s.step1Choice && s.step1Choice.filterKey) {
+          this.filters[s.step1Choice.filterKey] = s.step1Choice.filterVal;
+        }
+        if (mode === 'OPEN') this.filters.openToday = true;
+        if (mode === 'QUEST') this.filters.quest = true;
+        if (mode === 'TAKEOUT') this.filters.takeout = 'YES';
+
+        this.closeCascade();
+        this.navigateTo('stores');
+      });
+    });
+
+    // Step2 もどるボタン
+    const back2 = document.getElementById('btn-cascade-back-step2');
+    if (back2) {
+      back2.addEventListener('click', () => this.stepBackCascade());
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -1640,9 +1896,9 @@ class YoidoreQuestApp {
     let totalEarnedSlots = 0;
     let totalUsedSlots = 0;
 
-    // 1. クーポン型特典の一覧HTML（A案：スリム＆シンプルカード）
+    // 1. クーポン型特典データ構築＆縦1列コマンドHTML
     const couponTiersList = rewardTiers.filter(t => t.reward_type !== 'goods');
-    const couponsHtml = (couponTiersList.length > 0) ? couponTiersList.map(tier => {
+    const enrichedCouponTiers = couponTiersList.map(tier => {
       const isAll = Boolean(tier.is_all_stores || /全店|全軒|全件/.test(tier.title || ''));
       const isReached = userCoupons.some(c => Number(c.reward_tier_id) === Number(tier.id));
       const maxCount = Number(tier.selectable_count) || 0;
@@ -1656,307 +1912,198 @@ class YoidoreQuestApp {
         totalUsedSlots += usedCount;
       }
 
-      let statusBadge = '';
-      let actionHtml = '';
-      const stampHtml = isAllUsed ? `<div class="treasure-card-stamp-used">USED</div>` : '';
+      const historyList = usedCoupons.map(c => {
+        const st = stores.find(s => s.id === c.store_id) || c.stores || {};
+        const storeName = st.name || c.store_id || '酒場';
+        const usedTimeStr = c.used_at ? new Date(c.used_at).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '利用済';
+        return { storeName, usedAt: usedTimeStr };
+      });
 
-      if (isAllUsed) {
-        statusBadge = '';
-      } else if (isReached) {
+      return {
+        ...tier,
+        isAll,
+        isReached,
+        maxCount,
+        usedCount,
+        remainCount,
+        isAllUsed,
+        conditionText: isAll ? '全店舗ハシゴ達成' : `${tier.required_visits}軒ハシゴ達成`,
+        descText: tier.description || `お好きな対象酒場 ${maxCount}軒で使える酒場クーポン`,
+        historyList
+      };
+    });
+
+    const couponsCmdHtml = (enrichedCouponTiers.length > 0) ? enrichedCouponTiers.map(tier => {
+      let badgeHtml = '';
+      let btnClass = 'dq-cmd-btn';
+      let disabledAttr = '';
+
+      if (tier.isAllUsed) {
+        badgeHtml = `<span class="store-status-badge status-locked">利用済</span>`;
+        btnClass = 'dq-cmd-btn is-done';
+        disabledAttr = 'disabled';
+      } else if (tier.isReached) {
         if (isExpired) {
-          statusBadge = `<span class="treasure-tier-status" style="background:#475569; border-color:#64748b; color:#cbd5e1;">利用期限終了</span>`;
+          badgeHtml = `<span class="store-status-badge status-locked">期限終了</span>`;
         } else if (!isCouponUsable) {
-          statusBadge = `<span class="treasure-tier-status status-unlocked" style="background:#78350f; border-color:#f59e0b; color:#fde68a;">⏳ 開始前 (${remainCount}/${maxCount}回)</span>`;
+          badgeHtml = `<span class="store-status-badge status-open">開始前 (${tier.remainCount}/${tier.maxCount})</span>`;
+          btnClass = 'dq-cmd-btn cmd-accent';
         } else {
-          statusBadge = `<span class="treasure-tier-status status-unlocked" style="background:#0284c7; border-color:#38bdf8;">✨ 利用可能 (${remainCount}/${maxCount}回)</span>`;
+          badgeHtml = `<span class="store-status-badge status-open">利用可能 (残${tier.remainCount}/${tier.maxCount})</span>`;
+          btnClass = 'dq-cmd-btn cmd-accent';
         }
       } else {
-        const isAll = Boolean(tier.is_all_stores || /全店|全軒|全件/.test(tier.title || ''));
-        statusBadge = `<span class="treasure-tier-status status-locked">🔒 未達成 (${isAll ? '全店舗' : `${tier.required_visits}軒`})</span>`;
-      }
-
-      // 利用済み店舗の履歴HTML
-      let historyHtml = '';
-      if (usedCount > 0) {
-        const historyItems = usedCoupons.map(c => {
-          const st = stores.find(s => s.id === c.store_id) || c.stores || {};
-          const storeName = st.name || c.store_id || '酒場';
-          const usedTimeStr = c.used_at ? new Date(c.used_at).toLocaleDateString('ja-JP', { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' }) : '利用済';
-          return `
-            <div class="tier-usage-item used" style="display:flex; justify-content:space-between; align-items:center; padding:7px 10px; border-radius:6px; font-size:12px;">
-              <span class="usage-store-name" style="font-weight:bold; color:#f1f5f9; display:flex; align-items:center; gap:6px;">
-                <i class="fa-solid fa-award" style="color:#f59e0b; font-size:12px;"></i> ${this.escapeHtml(storeName)}
-              </span>
-              <span class="usage-date" style="font-size:11px; color:#94a3b8;">${usedTimeStr}</span>
-            </div>
-          `;
-        }).join('');
-
-        historyHtml = `
-          <div class="tier-usage-history-box" style="width:100%; box-sizing:border-box; margin-bottom:10px; background:rgba(15,23,42,0.75); border:1px solid rgba(217,119,6,0.35); border-radius:8px; padding:8px 10px;">
-            <div style="color:#fbbf24; font-weight:bold; margin-bottom:6px; font-size:12px; display:flex; align-items:center; gap:6px;">
-              <i class="fa-solid fa-scroll"></i> クーポン利用履歴（${usedCount} / ${maxCount} 軒）
-            </div>
-            <div class="tier-history-list" style="display:flex; flex-direction:column; gap:5px;">
-              ${historyItems}
-            </div>
-          </div>
-        `;
-      }
-
-      if (isAllUsed) {
-        actionHtml = historyHtml;
-      } else if (isReached) {
-        if (isExpired) {
-          actionHtml = `
-            ${historyHtml}
-            <div style="width:100%; box-sizing:border-box; padding:10px; text-align:center; color:#ef4444; font-weight:bold; font-size:13px; background:rgba(239,68,68,0.1); border-radius:6px;">🔒 クーポン利用期間は終了しました</div>
-          `;
-        } else if (!isCouponUsable) {
-          actionHtml = `
-            ${historyHtml}
-            <div style="width:100%; box-sizing:border-box; padding:8px 10px; text-align:center; background:rgba(245,158,11,0.12); border:1px solid #f59e0b; border-radius:6px; font-size:12px; color:#fde68a;">
-              <span style="font-weight:bold; color:var(--text-yellow);">🔒 イベント終了後に利用可能</span>
-              <div style="font-size:11px; color:#cbd5e1; margin-top:2px;">達成済み！利用可能枠: <strong>${remainCount}軒分</strong>（${couponStartFormatted}〜）</div>
-            </div>
-            <button class="treasure-claim-btn btn-direct-open-store-coupon" data-tier-id="${tier.id}" style="width:100%; box-sizing:border-box; display:block; margin-top:6px; background:#1e293b; border-color:#475569; color:#94a3b8; font-weight:bold; font-size:12px; padding:7px 8px;">
-              対象酒場一覧を確認する ▶
-            </button>
-          `;
-        } else {
-          const btnText = usedCount === 0 
-            ? `🎁 酒場を選んでクーポンを使う (残り${remainCount}軒)` 
-            : `🎁 続けてクーポンを使う (残り${remainCount}軒)`;
-          actionHtml = `
-            ${historyHtml}
-            <button class="treasure-claim-btn btn-direct-open-store-coupon" data-tier-id="${tier.id}" style="width:100%; box-sizing:border-box; display:block; background:linear-gradient(180deg, #eab308 0%, #ca8a04 100%); border-color:#fde047; font-weight:bold; font-size:13px; padding:11px 8px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;">
-              ${btnText}
-            </button>
-          `;
-        }
+        badgeHtml = `<span class="store-status-badge status-locked">未達成 (${tier.isAll ? '全店舗' : `${tier.required_visits}軒`})</span>`;
       }
 
       return `
-        <div class="treasure-tier-card ${isReached ? 'unlocked' : ''}" style="position:relative; overflow:hidden;">
-          ${stampHtml}
-          <div class="treasure-tier-topbar">
-            <span class="treasure-tier-type-badge badge-coupon">🍺 酒場クーポン (${maxCount}回分)</span>
-            ${statusBadge}
-          </div>
-          <div class="treasure-tier-title-row">
-            <h4 class="treasure-tier-title">🏆 ${this.escapeHtml(tier.title)}</h4>
-          </div>
-          <div class="treasure-tier-condition">
-            <span>${isAll ? '👑 条件: <strong class="text-yellow">全店舗達成</strong>' : `🍺 条件: <strong class="text-yellow">${tier.required_visits}軒ハシゴ</strong>`}</span>
-            <span> | 🎟️ <strong style="color:#ffffff;">お好きな${maxCount}軒で利用可能</strong></span>
-          </div>
-          ${actionHtml ? `<div class="treasure-tier-action">${actionHtml}</div>` : ''}
-        </div>
+        <button type="button" class="${btnClass} btn-quest-coupon-cmd" data-tier-id="${tier.id}" ${disabledAttr}>
+          <span class="cmd-text">${this.escapeHtml(tier.title)}</span>
+          ${badgeHtml}
+        </button>
       `;
-    }).join('') : '<div style="padding:15px; text-align:center; color:#e2e8f0; font-size:14px;">クーポン特典はありません</div>';
+    }).join('') : '<div style="padding:12px; text-align:center; color:var(--text-dim); font-size:13px;">クーポン特典はありません</div>';
 
-    // 2. グッズ記念品型特典の一覧HTML（A案：スリム＆シンプルカード）
+    // 2. グッズ記念品型特典データ構築＆縦1列コマンドHTML
     const goodsTiersList = rewardTiers.filter(t => t.reward_type === 'goods');
     const goodsCounts = window.questApi?.goodsRedemptionCounts || {};
-    const goodsHtml = (goodsTiersList.length > 0) ? goodsTiersList.map(tier => {
+    const enrichedGoodsTiers = goodsTiersList.map(tier => {
       const isAll = Boolean(tier.is_all_stores || /全店|全軒|全件/.test(tier.title || ''));
       const goodsCoupons = userCoupons.filter(c => c.reward_type === 'goods' && (Number(c.reward_tier_id) === Number(tier.id) || c.goods_name === tier.goods_name || c.goods_name === tier.title));
       const usedGoodsCoupon = goodsCoupons.find(c => c.status === 'used');
       const activeGoodsCoupon = goodsCoupons.find(c => c.status !== 'used');
       const goodsCoupon = usedGoodsCoupon || activeGoodsCoupon || goodsCoupons[0];
-      const isClaimed = Boolean(goodsCoupon);
-      const isReached = isClaimed;
+      const isReached = Boolean(goodsCoupon);
       const isUsed = Boolean(usedGoodsCoupon) || goodsCoupon?.status === 'used';
 
-      // 数量限定・配布終了判定
       const usedTotal = Number(goodsCounts[tier.id] || goodsCounts[tier.goods_name] || 0);
       const stockLimit = (tier.stock_limit !== undefined && tier.stock_limit !== null && tier.stock_limit !== '') ? Number(tier.stock_limit) : null;
       const isStockOut = Boolean(tier.is_stock_out) || (stockLimit !== null && stockLimit > 0 && usedTotal >= stockLimit);
+      const redeemedAt = isUsed ? new Date(goodsCoupon?.used_at || goodsCoupon?.acquired_at || Date.now()).toLocaleString('ja-JP') : null;
 
-      let actionHtml = '';
-      let statusBadge = '';
-      const stampHtml = isUsed ? `<div class="treasure-card-stamp-used">USED</div>` : '';
+      return {
+        ...tier,
+        isAll,
+        isReached,
+        isUsed,
+        isStockOut,
+        stockLimit,
+        redeemedAt,
+        conditionText: isAll ? '全店舗ハシゴ達成' : `${tier.required_visits}軒ハシゴ達成`,
+        goodsName: tier.goods_name || tier.title || '記念品',
+        location: tier.exchange_location || '',
+        notice: tier.exchange_notice || ''
+      };
+    });
 
-      if (isUsed) {
-        statusBadge = '';
-        actionHtml = `
-          <div style="font-size:12px; color:#94a3b8; text-align:center; padding:4px 0;">
-            受取日時: ${new Date(goodsCoupon?.used_at || goodsCoupon?.acquired_at || Date.now()).toLocaleString('ja-JP')}
-          </div>
-        `;
-      } else if (isStockOut) {
-        if (isReached) {
-          statusBadge = '<span class="treasure-tier-status" style="background:#dc2626; color:#ffffff; border-color:#ef4444;">⚠️ 配布終了</span>';
-          actionHtml = `
-            <div style="font-size:12px; color:#f87171; text-align:center; padding:6px 0; font-weight:bold;">
-              ⚠️ 規定数量に達したため配布終了しました
-            </div>
-          `;
-        } else {
-          statusBadge = '<span class="treasure-tier-status" style="background:#475569; color:#cbd5e1; border-color:#64748b;">配布終了</span>';
-          actionHtml = `
-            <div style="font-size:11.5px; color:#94a3b8; text-align:center; padding:4px 0;">
-              ※限定数に達したため受付終了
-            </div>
-          `;
-        }
-      } else if (isReached) {
-        statusBadge = '<span class="treasure-tier-status status-unlocked">🎁 引換可能</span>';
-        actionHtml = `
-          <button class="treasure-claim-btn btn-view-goods" data-tier-id="${tier.id}" style="background:linear-gradient(180deg, #d97706 0%, #b45309 100%); border-color:#f59e0b; margin-top:6px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;">
-            🎁 記念品を受け取る
-          </button>
-        `;
+    const goodsCmdHtml = (enrichedGoodsTiers.length > 0) ? enrichedGoodsTiers.map(tier => {
+      let badgeHtml = '';
+      let btnClass = 'dq-cmd-btn';
+      let disabledAttr = '';
+
+      if (tier.isUsed) {
+        badgeHtml = `<span class="store-status-badge status-locked">受取済</span>`;
+        btnClass = 'dq-cmd-btn is-done';
+        disabledAttr = 'disabled';
+      } else if (tier.isStockOut) {
+        badgeHtml = `<span class="store-status-badge status-locked">配布終了</span>`;
+        btnClass = 'dq-cmd-btn is-done';
+        disabledAttr = 'disabled';
+      } else if (tier.isReached) {
+        badgeHtml = `<span class="store-status-badge status-open">引換可能</span>`;
+        btnClass = 'dq-cmd-btn cmd-accent';
       } else {
-        const isAllCondition = Boolean(tier.is_all_stores || /全店|全軒|全件/.test(tier.title || ''));
-        statusBadge = `<span class="treasure-tier-status status-locked">🔒 未達成 (${isAllCondition ? '全店舗' : `${tier.required_visits}軒`})</span>`;
+        badgeHtml = `<span class="store-status-badge status-locked">未達成 (${tier.isAll ? '全店舗' : `${tier.required_visits}軒`})</span>`;
       }
 
       return `
-        <div class="treasure-tier-card ${isReached || isClaimed ? 'unlocked' : ''}" style="position:relative; overflow:hidden;">
-          ${stampHtml}
-          <div class="treasure-tier-topbar">
-            <span class="treasure-tier-type-badge badge-goods">🎁 グッズ引換</span>
-            ${statusBadge}
-          </div>
-          <div class="treasure-tier-title-row">
-            <h4 class="treasure-tier-title">🏆 ${this.escapeHtml(tier.title)}</h4>
-          </div>
-          <div class="treasure-tier-condition">
-            <span>${isAll ? '👑 条件: <strong class="text-yellow">全店舗達成</strong>' : `🍺 条件: <strong class="text-yellow">${tier.required_visits}軒ハシゴ</strong>`}</span>
-            <span> | 🎁 <strong style="color:#ffffff;">${this.escapeHtml(tier.goods_name || tier.title || '記念品')}</strong></span>
-            ${stockLimit && stockLimit > 0 ? `<span> | 🏷️ <strong style="color:#fbbf24;">先着${stockLimit}名様限定</strong></span>` : ''}
-          </div>
-          ${tier.exchange_location ? `
-            <div class="treasure-tier-location" style="font-size:12px; color:#cbd5e1; margin-top:2px;">📍 <strong>引換場所:</strong> ${this.escapeHtml(tier.exchange_location)}</div>
-          ` : ''}
-          ${tier.exchange_notice ? `
-            <div class="treasure-tier-notice" style="font-size:11.5px; color:#fbbf24; margin-top:2px;">⚠️ ${this.escapeHtml(tier.exchange_notice)}</div>
-          ` : ''}
-          ${actionHtml ? `<div class="treasure-tier-action">${actionHtml}</div>` : ''}
-        </div>
+        <button type="button" class="${btnClass} btn-quest-goods-cmd" data-tier-id="${tier.id}" ${disabledAttr}>
+          <span class="cmd-text">${this.escapeHtml(tier.title)}</span>
+          ${badgeHtml}
+        </button>
       `;
-    }).join('') : '<div style="padding:15px; text-align:center; color:#e2e8f0; font-size:14px;">記念品グッズはありません</div>';
-
-    const seasonStartDate = activeSeason?.start_date || '';
-    const seasonEndDate = activeSeason?.end_date || '';
-    const seasonCouponUntil = activeSeason?.coupon_valid_until;
-    const seasonPeriodStr = (seasonStartDate && seasonEndDate)
-      ? `${this.formatDateWithDay(seasonStartDate)} 〜 ${this.formatDateWithDay(seasonEndDate)}`
-      : '';
+    }).join('') : '<div style="padding:12px; text-align:center; color:var(--text-dim); font-size:13px;">記念品グッズはありません</div>';
 
     const remainingAvailableCoupons = Math.max(0, totalEarnedSlots - totalUsedSlots);
+    this._latestEnrichedCouponTiers = enrichedCouponTiers;
+    this._latestEnrichedGoodsTiers = enrichedGoodsTiers;
 
     container.innerHTML = `
-      <div class="quest-book-container">
-        <!-- 1. 勇者ステータス（ドラクエ風ロイヤルステータス枠） -->
-        <div class="rpg-window gold-border hero-status-window" style="margin-bottom:14px;">
-          <div class="rpg-window-header header-gold">
-            <span>▶ 勇者ステータス</span>
-          </div>
-          <div class="hero-status-body" style="padding:10px 12px; display:flex; flex-direction:column; gap:9px;">
-            <!-- 上段: アバター ＆ なまえ・クーポン情報 -->
-            <div style="display:flex; gap:12px; align-items:center;">
-              <div class="hero-avatar-wrap" style="flex-shrink:0;">
-                <img src="${user.pictureUrl || 'assets/banner.png'}" alt="Avatar" class="hero-avatar" onerror="this.src='assets/banner.png';" style="width:52px; height:52px; border:2px solid var(--border-gold); border-radius:8px; object-fit:cover; display:block; box-shadow:0 0 8px rgba(250, 204, 21, 0.4);">
-              </div>
-              <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:4px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                  <span style="color:#ffffff; font-weight:bold; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${this.escapeHtml ? this.escapeHtml(user.displayName) : user.displayName}</span>
-                  <span class="dq-status-lv-badge" style="${heroLv === 'MAX' ? 'background:linear-gradient(135deg, #ef4444 0%, #b91c1c 100%); border-color:#fca5a5; color:#ffffff; font-weight:bold; box-shadow:0 0 10px rgba(239,68,68,0.6);' : ''}">Lv.${heroLv}</span>
-                </div>
-                <div style="font-size:12px; color:#cbd5e1; display:flex; align-items:center; gap:6px;">
-                  <span style="color:#94a3b8; font-size:11px;">酒場クーポン:</span>
-                  <span style="color:#fde047; font-weight:bold;">
-                    ${remainingAvailableCoupons > 0 ? `🎫 残り ${remainingAvailableCoupons} 軒分` : (unlockedTierCount > 0 ? '全利用済み' : '未解放')}
-                  </span>
-                </div>
-              </div>
+      <div style="display:flex; flex-direction:column; gap:18px; margin-top: 10px;">
+        <!-- 1. 勇者ステータスウィンドウ -->
+        <div class="dq-window gold-window">
+          <div class="dq-title-plate">◆ 勇者ステータス</div>
+          <div class="store-card-header" style="align-items: center;">
+            <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+              <img src="${this.escapeHtml(user.pictureUrl || 'assets/banner.png')}" alt="Avatar" onerror="this.src='assets/banner.png';" style="width:42px; height:42px; border:2px solid var(--border-gold); border-radius:6px; object-fit:cover; background:#000; flex-shrink:0;">
+              <div class="store-card-title" style="font-size:17px;">${this.escapeHtml(user.displayName || '酔いどれ勇者')}</div>
             </div>
+            <span class="tag tag-gold" style="font-size:13px; padding:3px 10px; flex-shrink:0;">Lv.${this.escapeHtml(String(heroLv))}</span>
+          </div>
 
-            <!-- 下段: 称号プレート（主役として大きく鮮明に表示） -->
-            <div class="hero-royal-title-card" style="border-color:${heroTitle ? heroColor : '#94a3b8'};">
-              <div class="hero-royal-title-text" style="color:${heroTitle ? heroColor : '#94a3b8'};">
-                <i class="fa-solid fa-crown royal-crown-icon"></i> ${heroTitle ? this.escapeHtml(heroTitle) : '<span style="color:#94a3b8; font-weight:normal;">（称号未獲得）</span>'}
-              </div>
-            </div>
-          </div>
+          <table class="dq-info-table">
+            <tr>
+              <th>称号</th>
+              <td><strong style="color:var(--text-yellow); font-size:15px;">${heroTitle ? `👑 ${this.escapeHtml(heroTitle)}` : '<span style="color:var(--text-dim); font-weight:normal;">（称号未獲得）</span>'}</strong></td>
+            </tr>
+            <tr>
+              <th>クーポン</th>
+              <td>
+                ${remainingAvailableCoupons > 0
+                  ? `<strong style="color:var(--text-yellow); font-size:15px;">残り ${remainingAvailableCoupons} 軒分</strong> <span style="font-size:12px; color:var(--text-dim);">（全${totalEarnedSlots}枠中 ${totalUsedSlots}軒利用済）</span>`
+                  : (unlockedTierCount > 0 ? '<span style="color:var(--text-dim);">全利用済み</span>' : '<span style="color:var(--text-dim);">未解放</span>')}
+              </td>
+            </tr>
+          </table>
         </div>
 
-        <!-- 2. ハシゴ達成・酒場クーポン一覧 -->
-        <div class="rpg-window window-gold gold-border" style="margin-bottom:14px;">
-          <div class="rpg-window-header header-gold" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-            <span>🍺 ハシゴ達成・酒場クーポン</span>
-            ${isExpired
-              ? `<span class="tag" style="background:#475569; color:#cbd5e1; border-color:#64748b; font-size:11px; font-weight:bold;">利用期間終了</span>`
-              : (info?.isBeforeEvent
-                ? `<span class="tag" style="background:#0284c7; color:#e0f2fe; border-color:#38bdf8; font-size:11px; font-weight:bold;">開催準備中</span>`
+        <!-- 2. ハシゴ達成・酒場クーポン（コマンド選択式 ➔ サブウィンドウ展開） -->
+        <div class="dq-window gold-window">
+          <div class="dq-title-plate">◆ ハシゴ達成・酒場クーポン</div>
+          <div style="background:#000000; border:1px dashed var(--border-gold); border-radius:4px; padding:8px 10px; margin-bottom:10px; font-size:12px; line-height:1.5;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+              <span style="color:var(--text-yellow); font-weight:bold;">利用期間：${this.escapeHtml(couponPeriodText || 'シーズン開催設定を参照')}</span>
+              ${isExpired
+                ? `<span class="store-status-badge status-locked">期間終了</span>`
                 : (!isCouponUsable
-                  ? `<span class="tag" style="background:#b45309; color:#fef3c7; border-color:#f59e0b; font-size:11px; font-weight:bold;">イベント終了後に利用可能</span>`
-                  : `<span class="tag" style="background:#047857; color:#d1fae5; border-color:#34d399; font-size:11px; font-weight:bold;">現在利用可能</span>`
-                ))}
-          </div>
-          <div class="coupon-period-guide-box" style="margin-top:8px; padding:8px 10px; background:rgba(0,0,0,0.3); border:1px dashed #eab308; border-radius:6px; font-size:12px; line-height:1.5;">
-            <div style="color:#fde047; font-weight:bold; display:flex; align-items:center; gap:6px;">
-              <span>📅 利用可能期間: ${couponPeriodText || 'シーズン開催設定を参照'}</span>
+                  ? `<span class="store-status-badge status-locked">終了後利用可</span>`
+                  : `<span class="store-status-badge status-open">現在利用可能</span>`)}
             </div>
-            <div style="color:#cbd5e1; font-size:11.5px; margin-top:4px;">
-              ${isExpired 
-                ? '※酒場クーポンの有効期限は終了いたしました。'
-                : (!isCouponUsable 
-                  ? '※酒場クーポンはイベント終了後に、対象の店のみで利用できます。'
-                  : '※酒場クーポンは対象の店のみでご利用いただけます。お会計時に『酒場を選んでクーポンを使う』から店舗を選んで画面をご提示ください。')}
-            </div>
-            <div style="margin-top:8px; display:flex; justify-content:flex-end;">
-              <button type="button" class="btn btn-sm btn-open-target-stores" style="background:#1e293b; border:1px solid #eab308; color:#fde047; font-size:11px; font-weight:bold; padding:4px 9px; border-radius:4px; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
-                <i class="fa-solid fa-list-check"></i> クーポン対象店舗一覧を見る (${targetStoresCount}店)
-              </button>
+            <div style="color:var(--text-dim); margin-top:3px;">
+              ※ 達成ランクを選ぶと詳細・利用画面がひらきます
             </div>
           </div>
-          <div style="margin-top:10px;">
-            ${couponsHtml}
+
+          <div class="dq-command-list">
+            ${couponsCmdHtml}
+          </div>
+
+          <div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(255,255,255,0.2);">
+            <button type="button" class="dq-cmd-btn btn-open-target-stores">
+              <span class="cmd-text">クーポン対象店舗一覧を見る</span>
+              <span class="cmd-count">${targetStoresCount}店</span>
+            </button>
           </div>
         </div>
 
-        <!-- 3. ハシゴ達成・記念グッズ引換一覧 -->
-        <div class="rpg-window window-gold gold-border" style="margin-bottom:14px;">
-          <div class="rpg-window-header header-gold">
-            <span>🎁 ハシゴ達成・記念グッズ</span>
+        <!-- 3. ハシゴ達成・記念グッズ（コマンド選択式 ➔ サブウィンドウ展開） -->
+        <div class="dq-window gold-window">
+          <div class="dq-title-plate">◆ ハシゴ達成・記念グッズ</div>
+          <div style="font-size:12px; color:var(--text-dim); margin-bottom:8px;">
+            ※ 項目を選ぶと引換場所や詳細ウィンドウがひらきます
           </div>
-          <div style="margin-top:10px;">
-            ${goodsHtml}
+          <div class="dq-command-list">
+            ${goodsCmdHtml}
           </div>
         </div>
 
-        <!-- 4. ハシゴ酒・特典受取のながれ（最下部へ移動したガイド） -->
-        <div class="rpg-window window-green" style="margin-bottom:14px;">
-          <div class="rpg-window-header header-green">
-            <span>📜 特典獲得＆酒場クーポンの使い方</span>
-          </div>
-          <div style="padding:10px 4px 6px; font-size:12px; color:#e2e8f0; line-height:1.6;">
-            <div style="margin-bottom:6px; display:flex; align-items:flex-start; gap:6px;">
-              <span style="color:#fde047; font-weight:bold; flex-shrink:0;">①</span>
-              <span><strong>紙の冒険の書</strong>に、各酒場で酔いどれセット、またはお遊びゲームを攻略し、店主のサインを集めます。</span>
-            </div>
-            <div style="margin-bottom:6px; display:flex; align-items:flex-start; gap:6px;">
-              <span style="color:#fde047; font-weight:bold; flex-shrink:0;">②</span>
-              <span><strong>運営店</strong>へ行き「<strong>達成QRコード</strong>（5軒・10軒・15軒達成等）」をスマホで読み取ります。</span>
-            </div>
-            <div style="margin-bottom:8px; display:flex; align-items:flex-start; gap:6px;">
-              <span style="color:#fde047; font-weight:bold; flex-shrink:0;">③</span>
-              <span>冒険の書に酒場クーポン・グッズ引換券が解放されます！</span>
-            </div>
-            <div style="margin-top:8px; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.2); font-size:11.5px; color:#cbd5e1; line-height:1.5;">
-              <div style="color:#fde047; font-weight:bold; margin-bottom:3px; display:flex; align-items:center; gap:5px;">
-                <i class="fa-solid fa-circle-info"></i> 酒場クーポンのご利用について
-              </div>
-              ※酒場クーポンはイベント終了後に、対象の店のみで利用できます。<br>
-              <div style="margin-top:6px;">
-                <button type="button" class="btn btn-sm btn-open-target-stores" style="background:#064e3b; border:1px solid #34d399; color:#a7f3d0; font-size:11px; font-weight:bold; padding:4px 9px; border-radius:4px; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
-                  <i class="fa-solid fa-list-check"></i> クーポン対象店舗一覧を見る (${targetStoresCount}店)
-                </button>
-              </div>
-            </div>
+        <!-- 4. 特典獲得＆酒場クーポンの使い方 -->
+        <div class="dq-window">
+          <div class="dq-title-plate">◆ 特典獲得＆クーポンの使い方</div>
+          <div style="display:flex; flex-direction:column; gap:8px; font-size:13px; line-height:1.6;">
+            <div><strong style="color:var(--text-yellow);">① サインを集める：</strong><br>紙の冒険の書に、各酒場で酔いどれセット、またはお遊びゲームを攻略し、店主のサインを集めます。</div>
+            <div><strong style="color:var(--text-yellow);">② 運営店でQR読取：</strong><br>運営店へ行き「達成QRコード（5軒・10軒・15軒達成等）」をスマホで読み取ります。</div>
+            <div><strong style="color:var(--text-yellow);">③ 特典・クーポン解放：</strong><br>冒険の書に酒場クーポン・グッズ引換券が解放されます！</div>
           </div>
         </div>
 
@@ -1964,35 +2111,38 @@ class YoidoreQuestApp {
       </div>
     `;
 
-    // 1. クーポン対象店舗一覧を開くボタン
+    // クーポン項目クリック ➔ サブウィンドウ展開
+    container.querySelectorAll('.btn-quest-coupon-cmd:not([disabled])').forEach(btn => {
+      btn.addEventListener('mouseenter', () => this.playCursorSE());
+      btn.addEventListener('click', () => {
+        this.playSelectSE();
+        const tid = Number(btn.dataset.tierId);
+        const tierObj = enrichedCouponTiers.find(t => Number(t.id) === tid);
+        if (tierObj) {
+          this.openQuestCascade('coupon', tierObj, seasonId);
+        }
+      });
+    });
+
+    // グッズ項目クリック ➔ サブウィンドウ展開
+    container.querySelectorAll('.btn-quest-goods-cmd:not([disabled])').forEach(btn => {
+      btn.addEventListener('mouseenter', () => this.playCursorSE());
+      btn.addEventListener('click', () => {
+        this.playSelectSE();
+        const tid = Number(btn.dataset.tierId);
+        const tierObj = enrichedGoodsTiers.find(t => Number(t.id) === tid);
+        if (tierObj) {
+          this.openQuestCascade('goods', tierObj, seasonId);
+        }
+      });
+    });
+
+    // 対象店舗一覧ボタン
     container.querySelectorAll('.btn-open-target-stores').forEach(btn => {
+      btn.addEventListener('mouseenter', () => this.playCursorSE());
       btn.addEventListener('click', () => {
         this.playSelectSE();
-        this.openCouponTargetStoresModal();
-      });
-    });
-
-    // 2. 宝箱を開けてお店を選ぶ / 続けてクーポンを使うボタン
-    container.querySelectorAll('.btn-direct-open-store-coupon').forEach(btn => {
-      btn.addEventListener('click', () => {
-        this.playSelectSE();
-        const tierId = parseInt(btn.dataset.tierId, 10);
-        const tier = rewardTiers.find(t => Number(t.id) === tierId);
-        if (tier) {
-          this.openStoreSelectForCoupon(tier, seasonId);
-        }
-      });
-    });
-
-    // 3. グッズ記念品受け取りボタン
-    container.querySelectorAll('.btn-view-goods').forEach(btn => {
-      btn.addEventListener('click', () => {
-        this.playSelectSE();
-        const tierId = parseInt(btn.dataset.tierId, 10);
-        const tier = rewardTiers.find(t => Number(t.id) === tierId);
-        if (tier) {
-          this.openGoodsRedeemModal(tier, seasonId);
-        }
+        this.openQuestCascade('target-stores', null, seasonId);
       });
     });
 
@@ -2031,638 +2181,628 @@ class YoidoreQuestApp {
   }
 
   /* ------------------------------------------------------------------------
-   * クーポン対象店舗一覧モーダル（閲覧用）
+   * 冒険の書 カスケード（多段重なり）サブウィンドウ制御
    * ------------------------------------------------------------------------ */
-  openCouponTargetStoresModal() {
-    const stores = this.getStores();
-    // 今期参加かつクーポン対象店舗のみを抽出
-    const targetStores = stores.filter(s => s.is_participating !== false && s.isCouponTarget !== false);
-
-    const overlay = document.createElement('div');
-    overlay.className = 'rpg-modal-overlay';
-    overlay.id = 'coupon-target-stores-modal';
-
-    const renderStoreList = (searchQuery = '') => {
-      let list = targetStores;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        list = list.filter(s => (s.name || '').toLowerCase().includes(q) || (s.area || '').toLowerCase().includes(q) || (s.category || '').toLowerCase().includes(q));
-      }
-
-      if (list.length === 0) {
-        return `<div style="padding:24px; text-align:center; color:#94a3b8; font-size:13px;">該当するクーポン対象店が見つかりません</div>`;
-      }
-
-      return list.map(s => {
-        const metaInfo = [
-          s.area ? `📍 ${this.escapeHtml(s.area)}` : '',
-          s.category ? `🍴 ${this.escapeHtml(s.category)}` : ''
-        ].filter(Boolean).join(' / ');
-
-        return `
-          <div class="coupon-target-item-card" data-store-id="${s.id}" style="min-height:50px; box-sizing:border-box; background:#101424; border:1px solid #33406b; border-radius:8px; padding:9px 12px; display:flex; align-items:center; justify-content:space-between; gap:10px; cursor:pointer;">
-            <div style="flex:1; min-width:0; overflow:hidden;">
-              <div style="font-weight:bold; color:var(--text-yellow); font-size:14px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                ${this.escapeHtml(s.name)}
-              </div>
-              ${metaInfo ? `<div style="font-size:11px; color:var(--text-cyan); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${metaInfo}</div>` : ''}
-            </div>
-            <div style="font-size:11px; color:#cbd5e1; white-space:nowrap; padding:4px 9px; border:1px solid #475569; border-radius:4px; background:rgba(255,255,255,0.06); flex-shrink:0; display:flex; align-items:center; gap:4px;">
-              <span>店舗詳細</span> <i class="fa-solid fa-chevron-right" style="font-size:10px;"></i>
-            </div>
-          </div>
-        `;
-      }).join('');
+  openQuestCascade(type, tierObj = null, seasonId = null) {
+    const targetSeasonId = seasonId || window.questApi?.currentSeason?.id || 2;
+    this.cascadeState = null;
+    this.questCascadeState = {
+      type,
+      tier: tierObj,
+      seasonId: targetSeasonId,
+      step: 1,
+      searchQuery: ''
     };
 
-    overlay.innerHTML = `
-      <div class="rpg-modal-window gold-border" style="max-width:440px; width:94%; max-height:86vh; display:flex; flex-direction:column; padding:12px 10px;">
-        <div class="rpg-window-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-          <span style="font-size:15px; font-weight:bold;">🍺 クーポン対象店舗一覧</span>
-          <button id="target-store-modal-close-btn" style="background:none; border:none; color:#fff; font-size:20px; cursor:pointer; padding:0 4px;">✕</button>
-        </div>
-        <div style="padding:4px 0 6px; font-size:12px; color:var(--text-yellow); line-height:1.4;">
-          酒場クーポンはイベント終了後に、対象の店のみで利用できます。<br>
-          <span style="font-size:11px; color:var(--text-dim);">※対象酒場: 全${targetStores.length}店舗（タップで詳細を表示）</span>
-        </div>
-        <div style="margin-bottom:8px;">
-          <input type="text" id="coupon-target-search-input" placeholder="🔍 酒場名・エリア・ジャンルで検索..." style="width:100%; box-sizing:border-box; padding:7px 10px; background:#0f172a; border:1px solid var(--border-gold); color:#fff; border-radius:6px; font-size:12px;" />
-        </div>
-        <div class="coupon-select-list" id="coupon-target-stores-container" style="flex:1; overflow-y:auto; max-height:54vh; display:flex; flex-direction:column; gap:6px;">
-          ${renderStoreList()}
-        </div>
-      </div>
-    `;
-
-    document.body.appendChild(overlay);
-
-    const containerEl = document.getElementById('coupon-target-stores-container');
-    const searchInput = document.getElementById('coupon-target-search-input');
-
-    const bindStoreClicks = () => {
-      containerEl.querySelectorAll('.coupon-target-item-card').forEach(item => {
-        item.addEventListener('click', () => {
-          this.playSelectSE();
-          const storeId = item.dataset.storeId;
-          const store = stores.find(s => s.id === storeId);
-          if (!store) return;
-          overlay.remove();
-          this.navigateTo('detail', { store });
-        });
-      });
-    };
-
-    bindStoreClicks();
-
-    if (searchInput) {
-      searchInput.addEventListener('input', () => {
-        containerEl.innerHTML = renderStoreList(searchInput.value);
-        bindStoreClicks();
-      });
+    if (type === 'target-stores') {
+      this.typeMessage('＊「酒場クーポンが つかえる 対象酒場の 一覧です。');
+    } else if (type === 'coupon' && tierObj) {
+      this.typeMessage(`＊「【${tierObj.title}】の 詳細です。`);
+    } else if (type === 'goods' && tierObj) {
+      this.typeMessage(`＊「【${tierObj.title}】の 詳細です。`);
     }
-
-    // 閉じるボタン＆モーダル外クリック
-    document.getElementById('target-store-modal-close-btn').addEventListener('click', () => {
-      this.playBackSE();
-      overlay.remove();
-    });
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) {
-        this.playBackSE();
-        overlay.remove();
-      }
-    });
+    this.renderQuestCascadeStage();
   }
 
-  /* ------------------------------------------------------------------------
-   * クーポン利用時の店舗選択モーダル (1店舗選択 ➔ 店頭消し込みへ)
-   * ------------------------------------------------------------------------ */
-  openStoreSelectForCoupon(tier, seasonId = null) {
-    const targetSeasonId = seasonId || window.questApi?.currentSeason?.id || 2;
-    const stores = this.getStores(targetSeasonId);
-    // 今期参加かつクーポン対象店舗のみを抽出
-    const targetStores = stores.filter(s => s.is_participating !== false && s.isCouponTarget !== false);
-    const userCoupons = (window.questApi && window.questApi.userCoupons) || [];
-    
-    // シーズン全体で今期クーポン利用（used）済みの全店舗IDリスト（グッズ引換を除外：1店舗1回限り）
-    const usedStoreIds = new Set(
-      userCoupons
-        .filter(c => c.reward_type !== 'goods' && c.status === 'used' && c.store_id && (!c.season_id || Number(c.season_id) === Number(targetSeasonId)))
-        .map(c => c.store_id)
-    );
+  renderQuestCascadeStage() {
+    const overlay = document.getElementById('cascade-overlay');
+    const stage = document.getElementById('cascade-stage');
+    if (!overlay || !stage || !this.questCascadeState) return;
 
-    // 未利用の店舗数
-    const availableStores = targetStores.filter(s => !usedStoreIds.has(s.id));
+    overlay.classList.remove('hidden');
+    const q = this.questCascadeState;
+    const targetSeasonId = q.seasonId || window.questApi?.currentSeason?.id || 2;
+    const allSeasonStores = this.getStores(targetSeasonId) || [];
+    const targetStores = allSeasonStores.filter(s => s.is_participating !== false && s.isCouponTarget !== false);
+    const activeSeason = window.questApi?.currentSeason || {};
+    const info = activeSeason.statusInfo;
+    const isExpired = info ? info.isExpired : false;
+    const isCouponUsable = info ? info.isCouponUsable : true;
+    const couponStartDateStr = info?.couponStartDateStr || '';
+    const couponStartFormatted = couponStartDateStr ? this.formatShortDateWithDay(couponStartDateStr) : '';
 
-    if (availableStores.length === 0) {
-      alert('すべての対象店舗でクーポンをご利用済みです！');
+    // 1. クーポン対象店舗一覧サブウィンドウ
+    if (q.type === 'target-stores') {
+      const renderTargetStoreButtons = (keyword = '') => {
+        let list = targetStores;
+        if (keyword.trim()) {
+          const kw = keyword.toLowerCase().trim();
+          list = list.filter(s =>
+            (s.name || '').toLowerCase().includes(kw) ||
+            (s.area || '').toLowerCase().includes(kw) ||
+            (s.category || '').toLowerCase().includes(kw)
+          );
+        }
+        if (list.length === 0) {
+          return `<div style="padding:16px; text-align:center; color:var(--text-dim); font-size:13px;">該当するクーポン対象店が見つかりません</div>`;
+        }
+        return list.map(s => `
+          <button type="button" class="dq-cmd-btn btn-target-store-jump" data-store-id="${this.escapeHtml(s.id)}">
+            <span class="cmd-text">${this.escapeHtml(s.name)}</span>
+            <span class="cmd-count">${this.escapeHtml(s.area || '')}</span>
+          </button>
+        `).join('');
+      };
+
+      stage.innerHTML = `
+        <div class="dq-stack-crumb">
+          <span>▶</span>
+          <span>クーポン対象店舗一覧</span>
+        </div>
+        <div class="dq-window gold-window dq-subwindow-step1">
+          <div class="dq-title-plate">◆ クーポンが使える酒場</div>
+          <div style="font-size:12px; color:var(--text-dim); margin-bottom:8px;">
+            ※ 1つの酒場につきシーズン中1回クーポンを使えます（全${targetStores.length}店舗）
+          </div>
+          <div style="margin-bottom:8px;">
+            <input type="text" id="quest-target-search-input" placeholder="酒場名・エリア・ジャンルで検索..." style="width:100%; box-sizing:border-box; padding:7px 10px; background:#000000; border:1px solid var(--border-gold); color:#ffffff; border-radius:4px; font-size:12px; font-family:inherit;" />
+          </div>
+          <div class="dq-sub-grid" id="quest-target-stores-grid" style="max-height: 46vh; overflow-y: auto; padding-right: 2px;">
+            ${renderTargetStoreButtons()}
+          </div>
+          <button type="button" class="dq-cancel-btn" id="btn-quest-back-step1">◀ もどる</button>
+        </div>
+      `;
+
+      const gridEl = document.getElementById('quest-target-stores-grid');
+      const searchInput = document.getElementById('quest-target-search-input');
+
+      const bindJumpButtons = () => {
+        if (!gridEl) return;
+        gridEl.querySelectorAll('.btn-target-store-jump').forEach(btn => {
+          btn.addEventListener('mouseenter', () => this.playCursorSE());
+          btn.addEventListener('click', () => {
+            this.playSelectSE();
+            const sid = btn.dataset.storeId;
+            const store = allSeasonStores.find(s => String(s.id) === String(sid));
+            if (store) {
+              this.closeCascade();
+              this.navigateTo('detail', { store });
+            }
+          });
+        });
+      };
+
+      bindJumpButtons();
+
+      if (searchInput && gridEl) {
+        searchInput.addEventListener('input', () => {
+          gridEl.innerHTML = renderTargetStoreButtons(searchInput.value);
+          bindJumpButtons();
+        });
+      }
+
+      const backBtn = document.getElementById('btn-quest-back-step1');
+      if (backBtn) backBtn.addEventListener('click', () => this.stepBackCascade());
       return;
     }
 
-    const overlay = document.createElement('div');
-    overlay.className = 'rpg-modal-overlay';
-    overlay.id = 'store-select-coupon-modal';
+    // 2. 酒場クーポン詳細（Step1） ➔ 酒場選択（Step2）
+    if (q.type === 'coupon' && q.tier) {
+      const tier = q.tier;
+      const hasStep2 = (q.step === 2);
 
-    const renderStoreList = (filterArea = 'all', searchQuery = '') => {
-      let list = targetStores;
-      if (filterArea !== 'all') {
-        list = list.filter(s => s.area === filterArea);
-      }
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        list = list.filter(s => (s.name || '').toLowerCase().includes(q) || (s.area || '').toLowerCase().includes(q));
-      }
-
-      if (list.length === 0) {
-        return `<div style="padding:20px; text-align:center; color:#94a3b8; font-size:13px;">該当する酒場が見つかりません</div>`;
-      }
-
-      return list.map(s => {
-        const isUsed = usedStoreIds.has(s.id);
-
-        const metaInfo = [
-          s.area ? `📍 ${this.escapeHtml(s.area)}` : '',
-          s.category ? `🍴 ${this.escapeHtml(s.category)}` : ''
-        ].filter(Boolean).join(' / ');
-
-        if (isUsed) {
-          return `
-            <div class="coupon-select-item is-used" style="min-height:52px; box-sizing:border-box; background:rgba(30,41,59,0.7); border:1px solid #475569; border-radius:8px; padding:8px 12px; display:flex; align-items:center; gap:10px; cursor:not-allowed;">
-              <div class="coupon-select-item-info" style="flex:1; min-width:0; overflow:hidden;">
-                <div class="coupon-select-item-name" style="font-weight:bold; color:#cbd5e1; font-size:14px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${this.escapeHtml(s.name)}</div>
-                ${metaInfo ? `<div style="font-size:11px; color:#94a3b8; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${metaInfo}</div>` : ''}
+      const historyHtml = (tier.historyList && tier.historyList.length > 0) ? `
+        <div class="dq-simple-subbox" style="margin-top:8px;">
+          <div class="dq-simple-subbox-head">
+            <span class="dq-simple-label">◆ クーポン利用履歴</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:4px; margin-top:4px;">
+            ${tier.historyList.map(h => `
+              <div style="display:flex; justify-content:space-between; font-size:12.5px;">
+                <span>・${this.escapeHtml(h.storeName)}</span>
+                <span style="color:var(--text-dim);">${this.escapeHtml(h.usedAt)}</span>
               </div>
-              <div class="stamp-hanko-badge" style="font-size:11px; padding:2px 7px; flex-shrink:0;">
-                USED
-              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      let actionBtnHtml = '';
+      if (tier.isReached && tier.remainCount > 0) {
+        if (isExpired) {
+          actionBtnHtml = `
+            <div style="margin-top:10px; padding:8px 10px; background:#000000; border:1px dashed var(--border-white); border-radius:4px; font-size:12px; color:var(--text-dim); text-align:center;">
+              ※ クーポンの利用期間は終了いたしました。
+            </div>
+          `;
+        } else if (!isCouponUsable) {
+          actionBtnHtml = `
+            <div style="margin-top:10px; padding:8px 10px; background:#000000; border:1px dashed var(--border-gold); border-radius:4px; font-size:12px; color:var(--text-yellow); text-align:center;">
+              ※ イベント終了後に利用可能（${this.escapeHtml(couponStartFormatted || '開催終了後')}〜）
+            </div>
+          `;
+        } else {
+          actionBtnHtml = `
+            <div style="margin-top:10px;">
+              <button type="button" class="dq-cmd-btn cmd-accent" id="btn-quest-go-step2">
+                <span class="cmd-text">酒場を選んでクーポンを使う</span>
+                <span class="cmd-count">残${tier.remainCount}軒</span>
+              </button>
             </div>
           `;
         }
-
-        return `
-          <div class="coupon-select-item selectable-store-item" data-store-id="${s.id}" style="min-height:52px; box-sizing:border-box; background:#101424; border:1px solid #33406b; border-radius:8px; padding:8px 12px; display:flex; align-items:center; gap:10px; cursor:pointer;">
-            <div class="coupon-select-item-info" style="flex:1; min-width:0; overflow:hidden;">
-              <div class="coupon-select-item-name" style="font-weight:bold; color:var(--text-yellow); font-size:14px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${this.escapeHtml(s.name)}</div>
-              ${metaInfo ? `<div style="font-size:11px; color:var(--text-cyan); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${metaInfo}</div>` : ''}
-            </div>
-            <div style="font-size:12px; color:var(--text-green); font-weight:bold; white-space:nowrap; padding:5px 9px; border:1px solid #22c55e; border-radius:4px; background:rgba(34,197,94,0.15); flex-shrink:0;">
-              選ぶ ➔
-            </div>
+      } else if (!tier.isReached) {
+        actionBtnHtml = `
+          <div style="margin-top:10px; padding:8px 10px; background:#000000; border:1px dashed var(--border-white); border-radius:4px; font-size:12px; color:var(--text-dim);">
+            🔒 紙の冒険の書にサインを集め、運営店の達成QRを読み取ると解放されます。
           </div>
         `;
-      }).join('');
-    };
-
-    overlay.innerHTML = `
-      <div class="rpg-modal-window gold-border" style="max-width:440px; width:94%; max-height:86vh; display:flex; flex-direction:column; padding:12px 10px;">
-        <div class="rpg-window-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-          <span style="font-size:15px; font-weight:bold;">🏮 クーポン利用酒場の選択</span>
-          <button id="store-modal-close-btn" style="background:none; border:none; color:#fff; font-size:20px; cursor:pointer; padding:0 4px;">✕</button>
-        </div>
-        <div style="padding:4px 0 6px; font-size:12px; color:var(--text-yellow); line-height:1.4;">
-          クーポンを利用する酒場を選択してください。<br>
-          <span style="font-size:11px; color:var(--text-dim);">※同一酒場での利用はシーズン中1回限りです。</span>
-        </div>
-        <div style="margin-bottom:6px;">
-          <input type="text" id="coupon-store-search-input" placeholder="🔍 酒場名・エリアで検索..." style="width:100%; box-sizing:border-box; padding:7px 10px; background:#0f172a; border:1px solid var(--border-gold); color:#fff; border-radius:6px; font-size:12px;" />
-        </div>
-        <div class="coupon-select-list" id="coupon-stores-container" style="flex:1; overflow-y:auto; max-height:54vh; display:flex; flex-direction:column; gap:6px;">
-          ${renderStoreList()}
-        </div>
-      </div>
-    `;
-
-    document.body.appendChild(overlay);
-
-    const containerEl = document.getElementById('coupon-stores-container');
-    const searchInput = document.getElementById('coupon-store-search-input');
-
-    const bindStoreClicks = () => {
-      containerEl.querySelectorAll('.selectable-store-item').forEach(item => {
-        item.addEventListener('click', () => {
-          this.playSelectSE();
-          const storeId = item.dataset.storeId;
-          const store = stores.find(s => s.id === storeId);
-          if (!store) return;
-          overlay.remove();
-          this.openStoreCouponRedeemModal(tier, store, targetSeasonId);
-        });
-      });
-    };
-
-    bindStoreClicks();
-
-    if (searchInput) {
-      searchInput.addEventListener('input', () => {
-        containerEl.innerHTML = renderStoreList('all', searchInput.value);
-        bindStoreClicks();
-      });
-    }
-
-    // 閉じるボタン
-    document.getElementById('store-modal-close-btn').addEventListener('click', () => {
-      this.playBackSE();
-      overlay.remove();
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-   * スライド消し込み (Swipe to Redeem) コントローラー
-   * ------------------------------------------------------------------------ */
-  initSwipeRedeem(containerEl, onConfirm) {
-    const track = containerEl.querySelector('.swipe-track');
-    const thumb = containerEl.querySelector('.swipe-thumb');
-    const fill = containerEl.querySelector('.swipe-fill');
-    const text = containerEl.querySelector('.swipe-text');
-    if (!track || !thumb) return;
-
-    let isDragging = false;
-    let startX = 0;
-    let currentX = 0;
-    let maxSlide = 0;
-    let isConfirmed = false;
-
-    const getClientX = (e) => {
-      return (e.touches && e.touches.length > 0) ? e.touches[0].clientX : e.clientX;
-    };
-
-    const updateMaxSlide = () => {
-      const trackRect = track.getBoundingClientRect();
-      const thumbRect = thumb.getBoundingClientRect();
-      maxSlide = Math.max(0, trackRect.width - thumbRect.width - 6);
-    };
-
-    const attachWindowListeners = () => {
-      window.addEventListener('touchmove', onMove, { passive: false });
-      window.addEventListener('touchend', onEnd);
-      window.addEventListener('touchcancel', onEnd);
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('mouseup', onEnd);
-    };
-
-    const detachWindowListeners = () => {
-      window.removeEventListener('touchmove', onMove);
-      window.removeEventListener('touchend', onEnd);
-      window.removeEventListener('touchcancel', onEnd);
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onEnd);
-    };
-
-    const onStart = (e) => {
-      if (isConfirmed) return;
-      updateMaxSlide();
-      isDragging = true;
-      thumb.classList.add('is-dragging');
-      startX = getClientX(e);
-      currentX = 0;
-      attachWindowListeners();
-    };
-
-    const onMove = (e) => {
-      if (!isDragging || isConfirmed) return;
-      if (e.cancelable && e.type === 'touchmove') {
-        e.preventDefault();
-      }
-      const clientX = getClientX(e);
-      const delta = clientX - startX;
-      currentX = Math.max(0, Math.min(delta, maxSlide));
-
-      thumb.style.transform = `translateX(${currentX}px)`;
-      if (fill) {
-        fill.style.width = `${currentX + 23}px`;
-      }
-      if (text) {
-        const progress = maxSlide > 0 ? (currentX / maxSlide) : 0;
-        text.style.opacity = `${Math.max(0, 1 - progress * 1.5)}`;
       }
 
-      // 85%以上スライドで発火
-      if (maxSlide > 0 && currentX >= maxSlide * 0.85) {
-        isConfirmed = true;
-        isDragging = false;
-        detachWindowListeners();
-        thumb.classList.remove('is-dragging');
-        thumb.style.transform = `translateX(${maxSlide}px)`;
-        if (fill) fill.style.width = '100%';
-        if (text) text.style.opacity = '0';
+      // Step2: どの酒場で使う？（縦1列コマンド選択 ➔ 即座に完了演出へ）
+      let step2Html = '';
+      const userCoupons = (window.questApi && window.questApi.userCoupons) || [];
+      const usedStoreIds = new Set(
+        userCoupons
+          .filter(c => c.reward_type !== 'goods' && c.status === 'used' && c.store_id && (!c.season_id || Number(c.season_id) === Number(targetSeasonId)))
+          .map(c => String(c.store_id))
+      );
 
-        onConfirm();
-      }
-    };
-
-    const onEnd = () => {
-      detachWindowListeners();
-      if (!isDragging || isConfirmed) return;
-      isDragging = false;
-      thumb.classList.remove('is-dragging');
-
-      // バウンスバックで元に戻す
-      thumb.style.transition = 'transform 0.25s ease-out';
-      if (fill) fill.style.transition = 'width 0.25s ease-out';
-      if (text) text.style.transition = 'opacity 0.25s ease-out';
-
-      thumb.style.transform = 'translateX(0px)';
-      if (fill) fill.style.width = '0px';
-      if (text) text.style.opacity = '1';
-
-      setTimeout(() => {
-        thumb.style.transition = '';
-        if (fill) fill.style.transition = '';
-        if (text) text.style.transition = '';
-      }, 250);
-    };
-
-    // タッチ・マウスの開始イベントのみ登録（移動・終了はドラッグ中のみ window に動的登録）
-    thumb.addEventListener('touchstart', onStart, { passive: true });
-    thumb.addEventListener('mousedown', onStart);
-  }
-
-  /* ------------------------------------------------------------------------
-   * 店舗クーポン店頭消し込みモーダル (その都度選択時・店頭提示)
-   * ------------------------------------------------------------------------ */
-  openStoreCouponRedeemModal(tier, store, seasonId = null) {
-    const targetSeasonId = seasonId || window.questApi?.currentSeason?.id || 2;
-    const overlay = document.createElement('div');
-    overlay.className = 'rpg-modal-overlay';
-    overlay.id = 'store-coupon-redeem-modal';
-
-    const info = window.questApi?.currentSeason?.statusInfo;
-    const isExpired = info?.isExpired;
-    const isCouponUsable = info?.isCouponUsable;
-    const couponStartDateStr = info?.couponStartDateStr || '翌日';
-
-    overlay.innerHTML = `
-      <div class="rpg-modal-window gold-border" style="max-width: 440px; width: 94%; max-height: 90vh; overflow-y: auto; padding: 14px 10px;">
-        <div class="rpg-window-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px;">
-          <span style="font-size: 15px; font-weight: bold;">🎟️ 酒場クーポン店頭提示</span>
-          <button id="store-redeem-close-btn" style="background:none; border:none; color:#fff; font-size:20px; cursor:pointer; padding: 0 4px;">✕</button>
-        </div>
-        <div class="staff-redeem-box" id="store-redeem-content" style="padding: 8px 4px;">
-          <div style="font-size: 20px; font-weight: bold; color: var(--text-yellow); margin: 4px 0 10px; line-height: 1.3;">
-            🏮 ${this.escapeHtml(store.name)}
-          </div>
-          
-          <div style="background: #0f152b; border: 2px dashed var(--border-gold); padding: 12px 10px; border-radius: 8px; margin-bottom: 12px; text-align: center;">
-            <div style="font-size: 12px; color: var(--text-cyan); margin-bottom: 2px; font-weight: bold;">【${this.escapeHtml(tier.title || 'ハシゴ酒達成特典')}】</div>
-            <div style="font-size: 18px; font-weight: bold; color: #fff; line-height: 1.3;">🍺 酒場特典チケット</div>
-          </div>
-
-          ${isExpired ? `
-            <div style="padding: 14px 10px; border: 1px solid #ef4444; border-radius: 8px; background: #450a0a; color: #fca5a5; font-size: 13px; text-align: center; line-height: 1.5;">
-              🔒 <strong>利用期限終了</strong><br>
-              クーポンの利用期限は終了いたしました。
-            </div>
-          ` : (!isCouponUsable ? `
-            <div style="padding: 14px 10px; border: 1px solid #f59e0b; border-radius: 8px; background: rgba(245,158,11,0.15); color: #fde68a; font-size: 13px; text-align: center; line-height: 1.5;">
-              🔒 <strong>${info?.isBeforeEvent ? 'イベント開催前・利用期間外' : 'イベント終了後にご利用いただけます'}</strong><br>
-              <strong style="color: var(--text-yellow); font-size: 15px; display: block; margin: 6px 0;">📅 ${this.formatShortDateWithDay(couponStartDateStr)} 〜 ${this.formatShortDateWithDay(window.questApi?.currentSeason?.coupon_valid_until)}</strong>
-              <span style="font-size:11px; color:#cbd5e1;">${info?.isBeforeEvent ? '※イベント開催前です。本イベント終了後の上記期間中にご利用いただけます。' : '※イベント（食べ歩き）期間中はご利用いただけません。'}</span>
-            </div>
-          ` : `
-            <div class="staff-warning-banner" style="font-size: 12px; line-height: 1.4; padding: 8px 10px; margin-bottom: 12px;">
-              ⚠️ <strong>【酒場スタッフ専用】</strong><br>
-              お会計時にスライドして使用済みにしてください。
-            </div>
-            <div class="swipe-redeem-container" id="store-swipe-container">
-              <div class="swipe-track">
-                <div class="swipe-fill"></div>
-                <div class="swipe-text">
-                  <span style="white-space:nowrap;">👉 スライドして使用</span>
-                </div>
-                <div class="swipe-thumb">
-                  <i class="fa-solid fa-angles-right"></i>
-                </div>
-              </div>
-            </div>
-          `)}
-        </div>
-      </div>
-    `;
-
-    document.body.appendChild(overlay);
-
-    document.getElementById('store-redeem-close-btn').addEventListener('click', () => {
-      this.playBackSE();
-      overlay.remove();
-    });
-
-    const swipeContainer = overlay.querySelector('#store-swipe-container');
-    if (swipeContainer) {
-      this.initSwipeRedeem(swipeContainer, async () => {
-        const contentBox = overlay.querySelector('#store-redeem-content');
-        if (contentBox) {
-          contentBox.innerHTML = `
-            <div style="padding: 30px 10px; text-align: center;">
-              <i class="fa-solid fa-spinner fa-spin" style="font-size: 32px; color: var(--text-yellow);"></i>
-              <div style="font-size: 15px; color: #fff; margin-top: 14px; font-weight: bold;">消し込み処理中...</div>
-            </div>
-          `;
+      const renderUseStoreButtons = (keyword = '') => {
+        let list = targetStores;
+        if (keyword.trim()) {
+          const kw = keyword.toLowerCase().trim();
+          list = list.filter(s =>
+            (s.name || '').toLowerCase().includes(kw) ||
+            (s.area || '').toLowerCase().includes(kw) ||
+            (s.category || '').toLowerCase().includes(kw)
+          );
         }
-
-        const res = await window.questApi.redeemCouponForStore(tier.id, store.id, targetSeasonId);
-        if (res.success) {
-          this.playFanfareSE();
-          this.playStampSE();
-          if (contentBox) {
-            contentBox.innerHTML = `
-              <div class="redeem-success-box" style="position:relative; overflow:hidden; padding:20px 10px;">
-                <div style="font-size: 40px; margin-bottom: 6px;">🍺</div>
-                <div style="font-size: 18px; font-weight: bold; color: #34d399; margin-bottom: 4px;">クーポン利用完了！</div>
-                <div style="font-size: 13px; color: #e2e8f0; line-height: 1.4; margin-bottom: 16px;">
-                  「${this.escapeHtml(store.name)}」でご利用いただきました。<br>ご来店ありがとうございます！
-                </div>
-                <div style="margin: 10px 0;">
-                  <div class="stamp-hanko-mega stamp-animate">USED</div>
-                </div>
-              </div>
+        if (list.length === 0) {
+          return `<div style="padding:16px; text-align:center; color:var(--text-dim); font-size:13px;">該当する酒場が見つかりません</div>`;
+        }
+        return list.map(st => {
+          const isUsedStore = usedStoreIds.has(String(st.id));
+          if (isUsedStore) {
+            return `
+              <button type="button" class="dq-cmd-btn" disabled>
+                <span class="cmd-text">${this.escapeHtml(st.name)}</span>
+                <span class="cmd-count" style="color:var(--text-dim);">利用済</span>
+              </button>
             `;
           }
-          setTimeout(() => {
-            overlay.remove();
-            this.render();
-          }, 1800);
-        } else {
-          alert(res.message || '消し込みに失敗しました。');
-          overlay.remove();
-        }
-      });
-    }
-  }
-
-  /* ------------------------------------------------------------------------
-   * 記念品グッズ店頭引換モーダル (ダイレクト受取・店頭提示)
-   * ------------------------------------------------------------------------ */
-  openGoodsRedeemModal(tier, seasonId = null) {
-    const targetSeasonId = seasonId || window.questApi?.currentSeason?.id || 2;
-
-    // 在庫切れ・手動停止チェック（事前ガード）
-    const goodsCounts = window.questApi?.goodsRedemptionCounts || {};
-    const usedTotal = Number(goodsCounts[tier.id] || goodsCounts[tier.goods_name] || 0);
-    const stockLimit = (tier.stock_limit !== undefined && tier.stock_limit !== null && tier.stock_limit !== '') ? Number(tier.stock_limit) : null;
-    const isStockOut = Boolean(tier.is_stock_out) || (stockLimit !== null && stockLimit > 0 && usedTotal >= stockLimit);
-    if (isStockOut) {
-      alert('申し訳ありません。この記念品は規定数量に達したため、配布終了となりました。');
-      return;
-    }
-
-    const overlay = document.createElement('div');
-    overlay.className = 'rpg-modal-overlay';
-    overlay.id = 'goods-redeem-modal';
-
-    const goodsTitle = tier.goods_name || tier.title || '記念品グッズ';
-
-    overlay.innerHTML = `
-      <div class="rpg-modal-window gold-border" style="max-width: 440px; width: 94%; max-height: 90vh; overflow-y: auto; padding: 14px 10px;">
-        <div class="rpg-window-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px;">
-          <span style="font-size: 15px; font-weight: bold;">🎁 記念品受取画面</span>
-          <button id="goods-redeem-close-btn" style="background:none; border:none; color:#fff; font-size:20px; cursor:pointer; padding: 0 4px;">✕</button>
-        </div>
-        <div class="staff-redeem-box" id="goods-redeem-content" style="padding: 8px 4px;">
-          <div style="font-size: 19px; font-weight: bold; color: var(--text-yellow); margin: 4px 0 10px; line-height: 1.3;">
-            🎁 ${this.escapeHtml(goodsTitle)}
-          </div>
-          <div style="font-size: 12px; color: var(--text-cyan); margin-bottom: 10px; background: rgba(0,0,0,0.4); padding: 7px 10px; border-radius: 6px; text-align: left;">
-            📍 <strong>引換場所:</strong> ${this.escapeHtml(tier.exchange_location || '未設定')}
-          </div>
-          ${tier.exchange_notice ? `
-            <div style="font-size: 12px; color: #fde68a; margin-bottom: 12px; background: rgba(0,0,0,0.3); padding: 8px 10px; border-radius: 6px; text-align: left; line-height: 1.4;">
-              ℹ️ ${this.escapeHtml(tier.exchange_notice)}
-            </div>
-          ` : ''}
-
-          <div class="staff-warning-banner" style="font-size: 12px; line-height: 1.4; padding: 8px 10px; margin-bottom: 12px;">
-            ⚠️ <strong>【スタッフ確認専用】</strong><br>
-            記念品お渡し時にスライドして受取完了にしてください。
-          </div>
-          <div class="swipe-redeem-container" id="goods-swipe-container">
-            <div class="swipe-track">
-              <div class="swipe-fill"></div>
-              <div class="swipe-text">
-                <span style="white-space:nowrap;">👉 スライドして受取</span>
-              </div>
-              <div class="swipe-thumb">
-                <i class="fa-solid fa-angles-right"></i>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-
-    document.body.appendChild(overlay);
-
-    document.getElementById('goods-redeem-close-btn').addEventListener('click', () => {
-      this.playBackSE();
-      overlay.remove();
-    });
-
-    const swipeContainer = overlay.querySelector('#goods-swipe-container');
-    if (swipeContainer) {
-      this.initSwipeRedeem(swipeContainer, async () => {
-        const contentBox = overlay.querySelector('#goods-redeem-content');
-        if (contentBox) {
-          contentBox.innerHTML = `
-            <div style="padding: 30px 10px; text-align: center;">
-              <i class="fa-solid fa-spinner fa-spin" style="font-size: 32px; color: var(--text-yellow);"></i>
-              <div style="font-size: 15px; color: #fff; margin-top: 14px; font-weight: bold;">受取消し込み処理中...</div>
-            </div>
+          return `
+            <button type="button" class="dq-cmd-btn cmd-accent btn-use-coupon-at-store" data-store-id="${this.escapeHtml(st.id)}">
+              <span class="cmd-text">${this.escapeHtml(st.name)}</span>
+              <span class="cmd-count" style="color:var(--text-yellow);">つかう</span>
+            </button>
           `;
-        }
+        }).join('');
+      };
 
-        // 引換直前の最新在庫・停止状態チェック（直前の同時引換・手動停止ダブルガード）
-        try {
-          const [freshCounts, freshTiers] = await Promise.all([
-            window.questApi.getGoodsRedemptionCounts(targetSeasonId),
-            window.questApi.getRewardTiers(targetSeasonId)
-          ]);
-          const latestTier = (freshTiers || []).find(t => Number(t.id) === Number(tier.id)) || tier;
-          const latestStockLimit = (latestTier.stock_limit !== undefined && latestTier.stock_limit !== null && latestTier.stock_limit !== '') ? Number(latestTier.stock_limit) : null;
-          const freshUsed = Number(freshCounts?.[tier.id] || freshCounts?.[latestTier.goods_name] || freshCounts?.[tier.goods_name] || 0);
-          if (Boolean(latestTier.is_stock_out) || (latestStockLimit !== null && latestStockLimit > 0 && freshUsed >= latestStockLimit)) {
-            alert('申し訳ありません。規定数量に達したため、直前に配布終了となりました。');
-            overlay.remove();
-            this.render();
+      if (hasStep2) {
+        step2Html = `
+          <div class="dq-window gold-window dq-subwindow-step2">
+            <div class="dq-title-plate">◆ どの酒場で つかう？</div>
+            <div style="font-size:12px; color:var(--text-yellow); font-weight:bold; margin-bottom:6px; text-align:center;">
+              選択中：【${this.escapeHtml(tier.title)}】
+            </div>
+            <div style="font-size:11.5px; color:var(--text-dim); margin-bottom:8px; text-align:center;">
+              ※ 同一酒場での利用はシーズン中1回限りです
+            </div>
+            <div style="margin-bottom:8px;">
+              <input type="text" id="quest-use-store-search-input" placeholder="酒場名・エリアで検索..." style="width:100%; box-sizing:border-box; padding:7px 10px; background:#000000; border:1px solid var(--border-gold); color:#ffffff; border-radius:4px; font-size:12px; font-family:inherit;" />
+            </div>
+            <div class="dq-sub-grid" id="quest-use-stores-grid" style="max-height: 44vh; overflow-y: auto; padding-right: 2px;">
+              ${renderUseStoreButtons()}
+            </div>
+            <button type="button" class="dq-cancel-btn" id="btn-quest-back-step2">◀ もどる</button>
+          </div>
+        `;
+      }
+
+      stage.innerHTML = `
+        <div class="dq-stack-crumb">
+          <span>▶</span>
+          <span>ハシゴ達成・酒場クーポン</span>
+        </div>
+
+        <!-- Step1: クーポン詳細ウィンドウ -->
+        <div class="dq-window gold-window dq-subwindow-step1 ${hasStep2 ? 'is-behind' : ''}">
+          <div class="dq-title-plate">◆ 酒場クーポンの詳細</div>
+          <div class="store-card-header">
+            <div class="store-card-title">${this.escapeHtml(tier.title)}</div>
+          </div>
+          <table class="dq-info-table">
+            <tr>
+              <th>解放条件</th>
+              <td><strong style="color:var(--text-yellow);">${this.escapeHtml(tier.conditionText)}</strong></td>
+            </tr>
+            <tr>
+              <th>特典内容</th>
+              <td>${this.escapeHtml(tier.descText)}</td>
+            </tr>
+          </table>
+          ${historyHtml}
+          ${actionBtnHtml}
+          <button type="button" class="dq-cancel-btn" id="btn-quest-back-step1">◀ もどる</button>
+        </div>
+
+        <!-- Step2: 酒場選択ウィンドウ -->
+        ${step2Html}
+      `;
+
+      const goStep2Btn = document.getElementById('btn-quest-go-step2');
+      if (goStep2Btn) {
+        goStep2Btn.addEventListener('mouseenter', () => this.playCursorSE());
+        goStep2Btn.addEventListener('click', () => {
+          this.playSelectSE();
+          const availableCount = targetStores.filter(s => !usedStoreIds.has(String(s.id))).length;
+          if (availableCount === 0) {
+            alert('すべての対象店舗でクーポンをご利用済みです！');
             return;
           }
-        } catch (e) {
-          console.warn('Goods stock check error on redeem:', e);
-        }
+          this.questCascadeState.step = 2;
+          this.typeMessage('＊「クーポンを つかう 酒場を えらんでください。');
+          this.renderQuestCascadeStage();
+        });
+      }
 
-        // 既存の未受取クーポンを探す、無ければ自動発行
-        const userCoupons = await window.questApi.getUserCoupons(targetSeasonId);
-        let goodsCoupon = userCoupons.find(c => c.reward_type === 'goods' && c.status !== 'used' && (Number(c.reward_tier_id) === Number(tier.id) || c.goods_name === tier.goods_name || c.goods_name === tier.title));
+      const useGridEl = document.getElementById('quest-use-stores-grid');
+      const useSearchInput = document.getElementById('quest-use-store-search-input');
 
-        if (!goodsCoupon) {
-          const claimRes = await window.questApi.claimGoodsReward(tier.id, targetSeasonId);
-          if (claimRes.success && claimRes.coupon) {
-            goodsCoupon = claimRes.coupon;
-          } else {
-            // 再度取得
-            const updatedCoupons = await window.questApi.getUserCoupons(targetSeasonId);
-            goodsCoupon = updatedCoupons.find(c => c.reward_type === 'goods' && c.status !== 'used' && (Number(c.reward_tier_id) === Number(tier.id) || c.goods_name === tier.goods_name || c.goods_name === tier.title))
-              || updatedCoupons.find(c => c.reward_type === 'goods' && (Number(c.reward_tier_id) === Number(tier.id) || c.goods_name === tier.goods_name || c.goods_name === tier.title));
+      const bindUseStoreButtons = () => {
+        if (!useGridEl) return;
+        useGridEl.querySelectorAll('.btn-use-coupon-at-store').forEach(btn => {
+          btn.addEventListener('mouseenter', () => this.playCursorSE());
+          btn.addEventListener('click', async () => {
+            this.playSelectSE();
+            const sid = btn.dataset.storeId;
+            const st = targetStores.find(s => String(s.id) === String(sid));
+            if (!st) return;
+
+            useGridEl.querySelectorAll('.btn-use-coupon-at-store').forEach(b => { b.disabled = true; });
+            const countEl = btn.querySelector('.cmd-count');
+            if (countEl) countEl.textContent = '処理中...';
+
+            try {
+              const res = await window.questApi.redeemCouponForStore(tier.id, st.id, targetSeasonId);
+              if (res && res.success) {
+                this.closeCascade();
+                this.render();
+                this.showRedeemCompleteModal('coupon', {
+                  title: tier.title,
+                  targetName: st.name
+                });
+              } else {
+                alert((res && res.message) || 'クーポン利用処理に失敗しました。');
+                useGridEl.querySelectorAll('.btn-use-coupon-at-store').forEach(b => { b.disabled = false; });
+                if (countEl) countEl.textContent = 'つかう';
+              }
+            } catch (err) {
+              console.error('Redeem coupon error:', err);
+              alert('通信エラーが発生しました。');
+              useGridEl.querySelectorAll('.btn-use-coupon-at-store').forEach(b => { b.disabled = false; });
+              if (countEl) countEl.textContent = 'つかう';
+            }
+          });
+        });
+      };
+
+      bindUseStoreButtons();
+
+      if (useSearchInput && useGridEl) {
+        useSearchInput.addEventListener('input', () => {
+          useGridEl.innerHTML = renderUseStoreButtons(useSearchInput.value);
+          bindUseStoreButtons();
+        });
+      }
+
+      const back1 = document.getElementById('btn-quest-back-step1');
+      if (back1) back1.addEventListener('click', () => this.stepBackCascade());
+      const back2 = document.getElementById('btn-quest-back-step2');
+      if (back2) back2.addEventListener('click', () => this.stepBackCascade());
+      return;
+    }
+
+    // 3. 記念グッズ詳細（Step1 ➔ 受け取りボタン押下で完了演出へ）
+    if (q.type === 'goods' && q.tier) {
+      const tier = q.tier;
+
+      let actionHtml = '';
+      if (tier.isReached && !tier.isUsed && !tier.isStockOut) {
+        actionHtml = `
+          ${tier.notice ? `<div style="margin-top:8px; font-size:12px; color:var(--text-yellow);">※ ${this.escapeHtml(tier.notice)}</div>` : ''}
+          <div style="margin-top:10px;">
+            <button type="button" class="dq-cmd-btn cmd-accent" id="btn-quest-claim-goods">
+              <span class="cmd-text">記念品を受け取る</span>
+              <span class="cmd-count">引換</span>
+            </button>
+          </div>
+        `;
+      } else if (!tier.isReached) {
+        actionHtml = `
+          <div style="margin-top:10px; padding:8px 10px; background:#000000; border:1px dashed var(--border-white); border-radius:4px; font-size:12px; color:var(--text-dim);">
+            🔒 条件を達成して運営店の達成QRを読み取ると引換可能になります。
+          </div>
+        `;
+      }
+
+      stage.innerHTML = `
+        <div class="dq-stack-crumb">
+          <span>▶</span>
+          <span>ハシゴ達成・記念グッズ</span>
+        </div>
+
+        <div class="dq-window gold-window dq-subwindow-step1">
+          <div class="dq-title-plate">◆ 記念グッズの詳細</div>
+          <div class="store-card-header">
+            <div class="store-card-title">${this.escapeHtml(tier.title)}</div>
+          </div>
+          <table class="dq-info-table">
+            <tr>
+              <th>解放条件</th>
+              <td><strong style="color:var(--text-yellow);">${this.escapeHtml(tier.conditionText)}</strong></td>
+            </tr>
+            <tr>
+              <th>記念品</th>
+              <td><strong>${this.escapeHtml(tier.goodsName)}</strong></td>
+            </tr>
+            ${tier.stockLimit ? `
+              <tr>
+                <th>限定数</th>
+                <td><span style="color:var(--text-yellow);">先着${this.escapeHtml(String(tier.stockLimit))}名様限定</span></td>
+              </tr>
+            ` : ''}
+            ${tier.location ? `
+              <tr>
+                <th>引換場所</th>
+                <td>${this.escapeHtml(tier.location)}</td>
+              </tr>
+            ` : ''}
+          </table>
+          ${actionHtml}
+          <button type="button" class="dq-cancel-btn" id="btn-quest-back-step1">◀ もどる</button>
+        </div>
+      `;
+
+      const claimBtn = document.getElementById('btn-quest-claim-goods');
+      if (claimBtn) {
+        claimBtn.addEventListener('mouseenter', () => this.playCursorSE());
+        claimBtn.addEventListener('click', async () => {
+          this.playSelectSE();
+          claimBtn.disabled = true;
+          const countEl = claimBtn.querySelector('.cmd-count');
+          if (countEl) countEl.textContent = '処理中...';
+
+          try {
+            // 引換直前の最新在庫・停止状態チェック
+            try {
+              const [freshCounts, freshTiers] = await Promise.all([
+                window.questApi.getGoodsRedemptionCounts(targetSeasonId),
+                window.questApi.getRewardTiers(targetSeasonId)
+              ]);
+              const latestTier = (freshTiers || []).find(t => Number(t.id) === Number(tier.id)) || tier;
+              const latestStockLimit = (latestTier.stock_limit !== undefined && latestTier.stock_limit !== null && latestTier.stock_limit !== '') ? Number(latestTier.stock_limit) : null;
+              const freshUsed = Number(freshCounts?.[tier.id] || freshCounts?.[latestTier.goods_name] || freshCounts?.[tier.goods_name] || 0);
+              if (Boolean(latestTier.is_stock_out) || (latestStockLimit !== null && latestStockLimit > 0 && freshUsed >= latestStockLimit)) {
+                alert('申し訳ありません。規定数量に達したため、直前に配布終了となりました。');
+                this.closeCascade();
+                this.render();
+                return;
+              }
+            } catch (e) {
+              console.warn('Goods stock check error on redeem:', e);
+            }
+
+            // 既存の未受取クーポンを探す、無ければ自動発行
+            const userCoupons = await window.questApi.getUserCoupons(targetSeasonId);
+            let goodsCoupon = userCoupons.find(c => c.reward_type === 'goods' && c.status !== 'used' && (Number(c.reward_tier_id) === Number(tier.id) || c.goods_name === tier.goods_name || c.goods_name === tier.title));
+
+            if (!goodsCoupon) {
+              const claimRes = await window.questApi.claimGoodsReward(tier.id, targetSeasonId);
+              if (claimRes && claimRes.success && claimRes.coupon) {
+                goodsCoupon = claimRes.coupon;
+              } else {
+                const updatedCoupons = await window.questApi.getUserCoupons(targetSeasonId);
+                goodsCoupon = updatedCoupons.find(c => c.reward_type === 'goods' && c.status !== 'used' && (Number(c.reward_tier_id) === Number(tier.id) || c.goods_name === tier.goods_name || c.goods_name === tier.title))
+                  || updatedCoupons.find(c => c.reward_type === 'goods' && (Number(c.reward_tier_id) === Number(tier.id) || c.goods_name === tier.goods_name || c.goods_name === tier.title));
+              }
+            }
+
+            const couponId = goodsCoupon?.id;
+            let redeemRes = { success: false };
+            if (couponId) {
+              redeemRes = await window.questApi.redeemCoupon(couponId, null, targetSeasonId);
+            } else {
+              redeemRes = { success: false, message: '引換券の発行に失敗しました。' };
+            }
+
+            if (redeemRes && redeemRes.success) {
+              this.closeCascade();
+              this.render();
+              this.showRedeemCompleteModal('goods', {
+                title: tier.title,
+                targetName: tier.goodsName
+              });
+            } else {
+              alert((redeemRes && redeemRes.message) || '記念品の引換処理に失敗しました。');
+              claimBtn.disabled = false;
+              if (countEl) countEl.textContent = '引換';
+            }
+          } catch (err) {
+            console.error('Claim goods error:', err);
+            alert('通信エラーが発生しました。');
+            claimBtn.disabled = false;
+            if (countEl) countEl.textContent = '引換';
           }
-        }
+        });
+      }
 
-        const couponId = goodsCoupon?.id;
-        let redeemRes = { success: false };
-        if (couponId) {
-          redeemRes = await window.questApi.redeemCoupon(couponId, null, targetSeasonId);
-        } else {
-          redeemRes = { success: false, message: '引換券の発行に失敗しました。' };
-        }
-
-        if (redeemRes.success) {
-          this.playFanfareSE();
-          this.playStampSE();
-          if (contentBox) {
-            contentBox.innerHTML = `
-              <div class="redeem-success-box" style="position:relative; overflow:hidden; padding:20px 10px;">
-                <div style="font-size: 44px; margin-bottom: 8px;">🎉</div>
-                <div style="font-size: 20px; font-weight: bold; color: #34d399; margin-bottom: 6px;">受取完了！</div>
-                <div style="font-size: 14px; color: #e2e8f0; line-height: 1.5; margin-bottom: 16px;">
-                  「${this.escapeHtml(goodsTitle)}」をお渡ししました。
-                </div>
-                <div style="margin: 10px 0;">
-                  <div class="stamp-hanko-mega stamp-animate">USED</div>
-                </div>
-              </div>
-            `;
-          }
-          setTimeout(() => {
-            overlay.remove();
-            this.render();
-          }, 1800);
-        } else {
-          alert(redeemRes.message || '受取消し込みに失敗しました。');
-          overlay.remove();
-        }
-      });
+      const back1 = document.getElementById('btn-quest-back-step1');
+      if (back1) back1.addEventListener('click', () => this.stepBackCascade());
     }
   }
 
   /* ------------------------------------------------------------------------
-   * クーポン消し込みモーダル (フォールバック・個別クーポン提示用)
+   * 🎖️ クーポン使用・記念品受取完了 ドラクエ風演出ウィンドウ
    * ------------------------------------------------------------------------ */
-  openRedeemModal(coupon) {
-    const isGoods = coupon.reward_type === 'goods';
-    if (isGoods) {
-      const tierId = Number(coupon.reward_tier_id);
-      const tier = (window.questApi?.rewardTiers || []).find(t => Number(t.id) === tierId) || {
-        id: tierId,
-        title: coupon.title || coupon.goods_name,
-        goods_name: coupon.goods_name,
-        exchange_location: coupon.exchange_location,
-        exchange_notice: coupon.exchange_notice
-      };
-      return this.openGoodsRedeemModal(tier, coupon.season_id);
+  showRedeemCompleteModal(type, info) {
+    const existing = document.getElementById('redeem-complete-modal');
+    if (existing) existing.remove();
+
+    const overlay = document.createElement('div');
+    overlay.className = 'rpg-modal-overlay';
+    overlay.id = 'redeem-complete-modal';
+
+    const isCoupon = (type === 'coupon');
+    const plateTitle = isCoupon ? '◆ クーポン使用完了' : '◆ 記念品受取完了';
+    const userName = (window.questApi?.currentUser?.displayName) || '酔いどれ勇者';
+
+    const lines = isCoupon
+      ? [
+          { text: `＊「${userName}は 酒場クーポンを つかった！`, cls: 'highlight' },
+          { text: `＊「【${info.targetName}】での クーポン利用が 完了しました！`, cls: 'tier' }
+        ]
+      : [
+          { text: `＊「${userName}は 『${info.targetName}』を うけとった！`, cls: 'highlight' },
+          { text: `＊「【${info.title}】の 引き換えが 完了しました！`, cls: 'tier' }
+        ];
+
+    overlay.innerHTML = `
+      <div class="dq-window gold-window" style="max-width:380px; width:92%; text-align:center;">
+        <div class="dq-title-plate">${plateTitle}</div>
+
+        <div class="store-card-header" style="align-items:center;">
+          <div class="store-card-title" style="font-size:16px;">${this.escapeHtml(info.targetName)}</div>
+        </div>
+
+        <!-- ドラクエ風「ドンッ！」消印スタンプ演出 -->
+        <div class="dq-stamp-box">
+          <div class="dq-stamp-img" role="img" aria-label="USED"></div>
+        </div>
+
+        <!-- ドラクエ風メッセージログ -->
+        <div id="dq-redeem-log" class="dq-message-box" style="min-height:84px;"></div>
+
+        <div class="dq-command-list" style="margin-top:14px;">
+          <button type="button" class="dq-cmd-btn cmd-accent" id="btn-redeem-complete-close">
+            <span class="cmd-text">確認して冒険の書へもどる</span>
+          </button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    // 消印スタンプ音 ＋ ファンファーレ再生
+    this.playStampSE();
+    setTimeout(() => {
+      this.playFanfareSE();
+    }, 180);
+
+    // 1文字ずつタイピング表示
+    const logEl = document.getElementById('dq-redeem-log');
+    let lIdx = 0;
+    let cIdx = 0;
+    let curLine = null;
+    let timer = null;
+    let finished = false;
+
+    const showAll = () => {
+      if (finished) return;
+      if (timer) clearTimeout(timer);
+      finished = true;
+      if (logEl) {
+        logEl.innerHTML = lines.map(l => `<div class="dq-message-line ${l.cls}">${this.escapeHtml(l.text)}</div>`).join('');
+      }
+    };
+
+    const stepChar = () => {
+      if (finished || !logEl) return;
+      if (lIdx >= lines.length) {
+        finished = true;
+        return;
+      }
+      const line = lines[lIdx];
+      if (cIdx === 0) {
+        curLine = document.createElement('div');
+        curLine.className = `dq-message-line ${line.cls}`;
+        logEl.appendChild(curLine);
+      }
+      if (cIdx < line.text.length) {
+        curLine.textContent += line.text.charAt(cIdx);
+        cIdx++;
+        if (cIdx % 2 === 0) this.playTone(420 + Math.random() * 60, 0.015, 'sine');
+        timer = setTimeout(stepChar, 28);
+      } else {
+        lIdx++;
+        cIdx = 0;
+        timer = setTimeout(stepChar, 220);
+      }
+    };
+
+    timer = setTimeout(stepChar, 220);
+
+    const closeBtn = document.getElementById('btn-redeem-complete-close');
+    if (closeBtn) {
+      closeBtn.addEventListener('mouseenter', () => this.playCursorSE());
+      closeBtn.addEventListener('click', () => {
+        if (timer) clearTimeout(timer);
+        this.playSelectSE();
+        overlay.remove();
+        this.typeMessage(`＊「【${info.targetName}】の 記録を 冒険の書に かきこんだ！`);
+      });
     }
 
-    const storeId = coupon.store_id;
-    const store = (this.getStores() || []).find(s => s.id === storeId) || coupon.stores || { id: storeId, name: storeId || '酒場' };
+    overlay.addEventListener('click', (e) => {
+      if (!finished && e.target !== closeBtn && (!closeBtn || !closeBtn.contains(e.target))) {
+        showAll();
+      }
+    });
+  }
+
+  // 下位互換ラッパー（既存呼び出し箇所からのフォールバック）
+  openCouponTargetStoresModal() {
+    this.openQuestCascade('target-stores');
+  }
+
+  openStoreSelectForCoupon(tier, seasonId = null) {
+    const enriched = (this._latestEnrichedCouponTiers || []).find(t => Number(t.id) === Number(tier?.id)) || tier;
+    this.openQuestCascade('coupon', enriched, seasonId);
+    if (this.questCascadeState) {
+      this.questCascadeState.step = 2;
+      this.renderQuestCascadeStage();
+    }
+  }
+
+  openGoodsRedeemModal(tier, seasonId = null) {
+    const enriched = (this._latestEnrichedGoodsTiers || []).find(t => Number(t.id) === Number(tier?.id)) || tier;
+    this.openQuestCascade('goods', enriched, seasonId);
+  }
+
+  openRedeemModal(coupon) {
+    if (!coupon) return;
+    const isGoods = coupon.reward_type === 'goods';
     const tierId = Number(coupon.reward_tier_id);
-    const tier = (window.questApi?.rewardTiers || []).find(t => Number(t.id) === tierId) || { id: tierId, title: coupon.title || 'ハシゴ酒達成特典' };
-    return this.openStoreCouponRedeemModal(tier, store, coupon.season_id);
+    if (isGoods) {
+      const tier = (this._latestEnrichedGoodsTiers || window.questApi?.rewardTiers || []).find(t => Number(t.id) === tierId);
+      if (tier) this.openGoodsRedeemModal(tier, coupon.season_id);
+    } else {
+      const tier = (this._latestEnrichedCouponTiers || window.questApi?.rewardTiers || []).find(t => Number(t.id) === tierId);
+      if (tier) this.openStoreSelectForCoupon(tier, coupon.season_id);
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -2685,24 +2825,27 @@ class YoidoreQuestApp {
         : [];
 
       const tierButtonsHtml = tiers.length > 0
-        ? `<div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; margin-bottom:8px;">
+        ? `<div class="dq-command-list" style="margin-bottom:8px;">
             ${tiers.map((tier) => {
               const visits = Number(tier.required_visits || 0);
               const isAll = Boolean(tier.is_all_stores || /全店|全軒|全件/.test(tier.title || ''));
-              const label = isAll ? `👑 全軒制覇 (MAX)` : `🏆 ${visits}軒達成`;
-              return `<button type="button" class="treasure-claim-btn qr-modal-test-tier-btn" data-tier-id="${tier.id}" style="background:#4a2c00; border-color:#d4af37; padding:6px 4px; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                ${label}
-              </button>`;
+              const label = isAll ? `全軒制覇達成QRを読取` : `${visits}軒達成QRを読取`;
+              return `
+                <button type="button" class="dq-cmd-btn cmd-accent qr-modal-test-tier-btn" data-tier-id="${tier.id}">
+                  <span class="cmd-text">${this.escapeHtml(label)}</span>
+                  <span class="cmd-count">TEST</span>
+                </button>
+              `;
             }).join('')}
           </div>`
-        : `<div style="font-size:11px; color:#94a3b8; text-align:center; padding:6px 0; margin-bottom:8px;">特典ランクが未設定です</div>`;
+        : `<div style="font-size:11px; color:var(--text-dim); text-align:center; padding:6px 0; margin-bottom:8px;">特典ランクが未設定です</div>`;
 
       testControlsHtml = `
-        <div style="background:rgba(0,0,0,0.5); border:1px dashed #d4af37; border-radius:6px; padding:8px; margin-top:8px;">
-          <div style="font-size:11px; color:#ffdd57; font-weight:bold; margin-bottom:6px;">🛠️ テスト用シミュレーション</div>
+        <div style="background:#000000; border:1px dashed var(--border-gold); border-radius:4px; padding:10px; margin-top:6px; text-align:left;">
+          <div style="font-size:12px; color:var(--text-yellow); font-weight:bold; margin-bottom:8px;">◆ テスト用シミュレーション</div>
           ${tierButtonsHtml}
-          <button type="button" id="qr-modal-reset-user-btn" class="treasure-claim-btn" style="background:#6b1d1d; border-color:#e53e3e; padding:6px 8px; font-size:12px; width:100%;">
-            🔄 自身の実績（来店・特典消込）を初期化
+          <button type="button" id="qr-modal-reset-user-btn" class="dq-cmd-btn cmd-back" style="width:100%;">
+            <span class="cmd-text">自身の実績（来店・特典消込）を初期化</span>
           </button>
         </div>
       `;
@@ -2713,31 +2856,25 @@ class YoidoreQuestApp {
     overlay.id = 'qr-scanner-modal';
 
     overlay.innerHTML = `
-      <div class="rpg-modal-window gold-border" style="max-width:380px; width:92%; text-align:center;">
-        <div class="rpg-window-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-          <span style="font-size:16px;">📷 特典達成QRコード読取</span>
-          <button id="qr-modal-close-btn" style="background:none; border:none; color:#fff; font-size:20px; cursor:pointer;">✕</button>
+      <div class="dq-window gold-window" style="max-width:380px; width:92%; text-align:center;">
+        <div class="dq-title-plate">◆ 達成QRコード読取</div>
+
+        <div style="font-size:13px; color:var(--text-yellow); font-weight:bold; margin-bottom:10px; line-height:1.5;">
+          運営店に設置された「達成QRコード」を<br>枠内にうつしてください
         </div>
 
-        <div style="font-size:13px; color:var(--text-yellow); margin-bottom:8px; font-weight:bold; line-height:1.4;">
-          🏆 運営店に掲示された<br>「達成QRコード」を読み取ってください
-        </div>
-
-        <div class="qr-scanner-box" id="qr-scanner-view-box">
+        <div class="dq-qr-box" id="qr-scanner-view-box">
           <div id="qr-reader"></div>
-          <div class="qr-scanner-reticle"></div>
+          <div class="dq-qr-reticle"></div>
         </div>
 
-        <div id="qr-scanner-status-text" style="font-size:13px; color:#e2e8f0; margin-bottom:10px; min-height:16px;">
-          カメラを起動中...
+        <div id="qr-scanner-status-text" style="font-size:13px; color:#ffffff; margin-bottom:10px; min-height:18px;">
+          ＊「カメラを起動中...
         </div>
 
-        <div style="display:flex; flex-direction:column; gap:6px;">
-          ${testControlsHtml}
-          <button id="qr-modal-cancel-btn" class="treasure-claim-btn" style="background:#333; border-color:#888; padding:8px; font-size:13px; margin-top:4px;">
-            ✕ キャンセル
-          </button>
-        </div>
+        ${testControlsHtml}
+
+        <button type="button" id="qr-modal-cancel-btn" class="dq-cancel-btn">◀ もどる</button>
       </div>
     `;
 
@@ -2766,19 +2903,23 @@ class YoidoreQuestApp {
       overlay.remove();
     };
 
-    document.getElementById('qr-modal-close-btn').addEventListener('click', closeModal);
-    document.getElementById('qr-modal-cancel-btn').addEventListener('click', closeModal);
+    const cancelBtn = document.getElementById('qr-modal-cancel-btn');
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) closeModal();
+    });
 
     // テストモード用イベントハンドラ
     if (isTestMode) {
       overlay.querySelectorAll('.qr-modal-test-tier-btn').forEach(btn => {
+        btn.addEventListener('mouseenter', () => this.playCursorSE());
         btn.addEventListener('click', async () => {
           const tierId = btn.getAttribute('data-tier-id');
           if (!tierId) return;
           this.playSelectSE();
           overlay.querySelectorAll('.qr-modal-test-tier-btn').forEach(b => { b.disabled = true; });
-          const origText = btn.textContent;
-          btn.textContent = '読込中...';
+          const countEl = btn.querySelector('.cmd-count');
+          if (countEl) countEl.textContent = '読込中...';
 
           // 冒険の書の一瞬表示を防止し、ダイレクトに宝箱モーダルを表示
           await this.handleClaimMilestoneTier(tierId, async () => {
@@ -2795,7 +2936,8 @@ class YoidoreQuestApp {
             return;
           }
           btnReset.disabled = true;
-          btnReset.textContent = 'リセット中...';
+          const textEl = btnReset.querySelector('.cmd-text');
+          if (textEl) textEl.textContent = 'リセット中...';
           try {
             const res = await (window.questApi?.resetVisitsAndCoupons ? window.questApi.resetVisitsAndCoupons() : window.questApi?.resetUserVisitsAndCouponsForTest?.());
             if (res && res.success === false) {
@@ -2812,7 +2954,7 @@ class YoidoreQuestApp {
           } finally {
             if (btnReset) {
               btnReset.disabled = false;
-              btnReset.textContent = '🔄 自身の実績（来店・特典消込）を初期化';
+              if (textEl) textEl.textContent = '自身の実績（来店・特典消込）を初期化';
             }
           }
         });
@@ -2823,7 +2965,7 @@ class YoidoreQuestApp {
     const initScanner = async () => {
       const statusEl = document.getElementById('qr-scanner-status-text');
       if (typeof Html5Qrcode === 'undefined') {
-        if (statusEl) statusEl.textContent = '❌ スキャナーライブラリをロードできませんでした';
+        if (statusEl) statusEl.textContent = '＊「スキャナーライブラリをロードできませんでした';
         return;
       }
 
@@ -2862,11 +3004,11 @@ class YoidoreQuestApp {
           () => {} // フレーム毎のエラーは無視
         );
 
-        if (statusEl) statusEl.textContent = '🔍 QRコードをスキャンしています...';
+        if (statusEl) statusEl.textContent = '＊「QRコードを スキャンしています...';
       } catch (err) {
         console.warn('カメラ起動エラー:', err);
         if (statusEl) {
-          statusEl.innerHTML = `<span style="color:#ff6b6b;">⚠️ カメラへのアクセスが許可されていないか、利用できません。</span>`;
+          statusEl.innerHTML = `<span style="color:var(--text-dim);">※ カメラへのアクセスが許可されていないか、利用できません。</span>`;
         }
       }
     };
@@ -2939,18 +3081,27 @@ class YoidoreQuestApp {
     overlay.id = 'treasure-box-prompt-modal';
 
     overlay.innerHTML = `
-      <div class="rpg-modal-window gold-border treasure-open-window" id="treasure-window-content" style="max-width:360px; width:92%; max-height:88vh; overflow-y:auto; padding:20px 16px; box-sizing:border-box;">
-        <div class="treasure-open-title" style="font-size:20px; font-weight:bold; color:var(--text-yellow); margin-bottom:14px; text-shadow:2px 2px 0 #000; text-align:center;">
-          宝箱を手に入れた！
+      <div class="dq-window gold-window" id="treasure-window-content" style="max-width:360px; width:92%; text-align:center;">
+        <div class="dq-title-plate">◆ お宝発見</div>
+
+        <div class="store-card-header" style="justify-content:center;">
+          <div class="store-card-title" style="font-size:18px;">宝箱を みつけた！</div>
         </div>
 
-        <div class="treasure-open-box-visual" id="treasure-box-click-target" style="max-width:130px; margin:0 auto 20px auto; cursor:pointer;">
-          <img src="assets/treasure_box.png" alt="宝箱" class="treasure-box-img" style="width:100%; max-width:130px; max-height:130px; object-fit:contain; display:block; margin:0 auto; filter:drop-shadow(0 4px 15px rgba(245, 158, 11, 0.4));" onerror="this.src='assets/banner.png';">
+        <div id="treasure-box-click-target" style="max-width:128px; margin:16px auto; cursor:pointer;">
+          <img src="assets/treasure_box.png" alt="宝箱" style="width:100%; max-width:128px; object-fit:contain; display:block; margin:0 auto; filter:drop-shadow(0 4px 14px rgba(248, 225, 108, 0.45));" onerror="this.src='assets/banner.png';">
         </div>
 
-        <button class="start-game-btn treasure-open-action-btn" id="treasure-open-btn" style="width:100%; box-sizing:border-box; margin:0; animation:none; font-size:16px; padding:13px 20px; justify-content:center;">
-          宝箱をあける
-        </button>
+        <div style="font-size:13px; color:#ffffff; margin-bottom:14px;">
+          ＊「目の前に 宝箱が あらわれた！
+        </div>
+
+        <div class="dq-command-list">
+          <button type="button" class="dq-cmd-btn cmd-accent" id="treasure-open-btn">
+            <span class="cmd-text">宝箱をあける</span>
+            <span class="cmd-count">OPEN</span>
+          </button>
+        </div>
       </div>
     `;
 
@@ -2975,7 +3126,7 @@ class YoidoreQuestApp {
       // 宝箱タップ時は効果音（ファンファーレはモーダル側で1回のみ再生して重複防止）
       this.playSelectSE();
 
-      // 開封演出（白飛び点滅ではなくスムーズな拡大フェード）
+      // 開封演出（スムーズな拡大フェード）
       const windowContent = document.getElementById('treasure-window-content');
       if (windowContent) {
         windowContent.style.transition = 'transform 0.3s ease, opacity 0.3s ease';
@@ -3021,14 +3172,12 @@ class YoidoreQuestApp {
 
     // メッセージテキスト配列の構築（称号は「手に入れた」、達成特典は「受け取った」に統一）
     const lines = [
-      { text: `${displayName} は レベルが ${heroData.level} に あがった！`, cls: 'highlight' }
+      { text: `＊「${displayName} は レベルが ${heroData.level} に あがった！`, cls: 'highlight' }
     ];
 
-    // 今回達成した特典（claimedTiers）の中に称号が登録されている場合のみ「称号を手に入れた」を表示
-    // （複数同時達成時は最上位の称号を取得し、初期称号の誤獲得表示やDB未設定時の不適切なメッセージを防止）
     const newlyClaimedTitleTier = [...(claimedTiers || [])].reverse().find(t => t.hero_title && typeof t.hero_title === 'string' && t.hero_title.trim() !== '');
     if (newlyClaimedTitleTier) {
-      lines.push({ text: `称号 【${newlyClaimedTitleTier.hero_title.trim()}】 を 手に入れた！`, cls: 'highlight' });
+      lines.push({ text: `＊「称号 【${newlyClaimedTitleTier.hero_title.trim()}】 を 手に入れた！`, cls: 'highlight' });
     }
 
     if (claimedTiers && claimedTiers.length > 0) {
@@ -3037,7 +3186,7 @@ class YoidoreQuestApp {
         const name = isGoods ? `『${t.goods_name || t.title}』` : `酒場クーポン ${t.selectable_count ?? 0}軒分`;
         const reqPrefix = (t.is_all_stores || /全店|全軒|全件/.test(t.title || '')) ? '全軒達成' : `${t.required_visits}軒達成`;
         lines.push({
-          text: `${reqPrefix}: ${name} を 受け取った！`,
+          text: `＊「${reqPrefix}: ${name} を 受け取った！`,
           cls: 'tier'
         });
       });
@@ -3045,43 +3194,36 @@ class YoidoreQuestApp {
 
     if (totalAddedSlots > 0) {
       lines.push({
-        text: `酒場クーポンが 合計 +${totalAddedSlots}軒分 ふえた！`,
+        text: `＊「酒場クーポンが 合計 +${totalAddedSlots}軒分 ふえた！`,
         cls: 'bonus'
       });
     }
 
     overlay.innerHTML = `
       <canvas id="milestone-confetti-canvas" style="position:fixed; top:0; left:0; width:100vw; height:100vh; pointer-events:none; z-index:20005;"></canvas>
-      <div class="rpg-modal-window levelup-modal-window" id="levelup-modal-window" style="max-width:440px; width:95%; text-align:center; padding:16px 16px;">
-        <div class="levelup-content-relative">
-          <!-- ドラクエ風ステータスボックス（アバター＋[上段: なまえ & Lv / 下段: 称号プレート]） -->
-          <div class="dq-status-box">
-            <div class="dq-status-top-row">
-              <div class="dq-status-avatar-wrap">
-                <img src="${avatarUrl}" alt="${displayName}" class="dq-status-avatar" onerror="this.src='assets/banner.png';">
-              </div>
-              <div class="dq-status-profile">
-                <div class="dq-status-header-row">
-                  <div class="dq-status-name">${displayName}</div>
-                  <div class="dq-status-lv-badge" style="${heroData.level === 'MAX' ? 'background:linear-gradient(135deg, #ef4444 0%, #b91c1c 100%); border-color:#fca5a5; color:#ffffff; font-weight:bold; box-shadow:0 0 10px rgba(239,68,68,0.6);' : ''}">Lv.${heroData.level}</div>
-                </div>
-                <div class="dq-status-title-badge" style="border-color:${heroData.title ? (heroData.badge_color || '#ffd700') : '#94a3b8'};">
-                  <span class="royal-title-text" style="color:${heroData.title ? (heroData.badge_color || '#ffd700') : '#94a3b8'};">
-                    <i class="fa-solid fa-crown royal-crown-icon"></i> ${heroData.title ? this.escapeHtml(heroData.title) : '（称号なし）'}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+      <div class="dq-window gold-window" id="levelup-modal-window" style="max-width:400px; width:94%; text-align:center;">
+        <div class="dq-title-plate">◆ レベルアップ＆お宝ゲット</div>
 
-          <!-- ドラクエ風メッセージログボックス（拡大・白文字・タップ一括表示対応） -->
-          <div class="dq-message-window-wrap">
-            <div id="dq-levelup-msg-box" class="dq-message-box"></div>
+        <!-- ドラクエ風ステータスヘッダー（左右両端接合の二重線） -->
+        <div class="store-card-header" style="align-items:center;">
+          <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+            <img src="${this.escapeHtml(avatarUrl)}" alt="${displayName}" onerror="this.src='assets/banner.png';" style="width:42px; height:42px; border:2px solid var(--border-gold); border-radius:6px; object-fit:cover; background:#000; flex-shrink:0;">
+            <div class="store-card-title" style="font-size:16px; text-align:left;">${displayName}</div>
           </div>
+          <span class="tag tag-gold" style="font-size:13px; padding:3px 10px; flex-shrink:0;">Lv.${this.escapeHtml(String(heroData.level))}</span>
+        </div>
 
-          <!-- 冒険の書へ進むボタン（他画面と同様のRPGボタンスタイル） -->
-          <button id="milestone-modal-close-btn" class="start-game-btn treasure-open-action-btn" style="margin-top:12px; width:100%; box-sizing:border-box; animation:none; font-size:16px; padding:13px 20px; justify-content:center;">
-            冒険の書をひらく
+        <div style="font-size:13px; color:var(--text-yellow); font-weight:bold; margin-bottom:10px; text-align:left;">
+          称号：${heroData.title ? `👑 ${this.escapeHtml(heroData.title)}` : '（称号なし）'}
+        </div>
+
+        <!-- ドラクエ風メッセージログボックス -->
+        <div id="dq-levelup-msg-box" class="dq-message-box"></div>
+
+        <!-- 冒険の書へ進むボタン -->
+        <div class="dq-command-list" style="margin-top:12px;">
+          <button type="button" id="milestone-modal-close-btn" class="dq-cmd-btn cmd-accent">
+            <span class="cmd-text">冒険の書をひらく</span>
           </button>
         </div>
       </div>
@@ -3109,7 +3251,7 @@ class YoidoreQuestApp {
       }
     };
 
-    // 自動文字送りタイピング関数（読みやすい適正ペースに調整）
+    // 自動文字送りタイピング関数
     const typeNextChar = () => {
       if (isFinished || !msgBox) return;
       if (lineIdx >= lines.length) {
@@ -3157,21 +3299,23 @@ class YoidoreQuestApp {
     // モーダル内タップでスキップ
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) {
-        // 背景タップで閉じる（フェイルセーフ）
         closeModal();
         return;
       }
-      if (!isFinished && e.target !== closeBtn && !closeBtn.contains(e.target)) {
+      if (!isFinished && e.target !== closeBtn && (!closeBtn || !closeBtn.contains(e.target))) {
         renderFullText();
       }
     });
 
     // 決定ボタン押下時
-    closeBtn.addEventListener('click', () => {
-      closeModal();
-    });
+    if (closeBtn) {
+      closeBtn.addEventListener('mouseenter', () => this.playCursorSE());
+      closeBtn.addEventListener('click', () => {
+        closeModal();
+      });
+    }
 
-    // レベルアップファンファーレSE再生（ここで1度だけクリアに再生） & 打ち上げ花火パーティクル生成
+    // レベルアップファンファーレSE再生 & 打ち上げ花火パーティクル生成
     this.playLevelUpSE();
     setTimeout(() => {
       this._milestoneFireworksCleanup = this.launchLevelUpFireworks('milestone-confetti-canvas');
@@ -3445,31 +3589,29 @@ class YoidoreQuestApp {
     overlay.id = 'milestone-already-claimed-modal';
 
     overlay.innerHTML = `
-      <div class="rpg-modal-window gold-border" style="max-width:380px; width:92%; text-align:center;">
-        <div class="rpg-window-header" style="margin-bottom:10px;">
-          <span>📜 特典獲得確認</span>
+      <div class="dq-window gold-window" style="max-width:380px; width:92%; text-align:center;">
+        <div class="dq-title-plate">◆ 特典獲得確認</div>
+        <div class="store-card-header" style="justify-content:center;">
+          <div class="store-card-title" style="font-size:16px;">獲得済みです</div>
         </div>
-        <div style="font-size:36px; margin:8px 0;">🛡️✨</div>
-        <div style="font-size:16px; font-weight:bold; color:var(--text-yellow); margin-bottom:6px;">
-          獲得済みです
+        <div class="dq-message-box" style="min-height:72px; margin-bottom:12px;">
+          <div class="dq-message-line highlight">＊「【${this.escapeHtml(tierTitle)}】は すでに 獲得済みです！</div>
+          <div class="dq-message-line">＊「クーポンや特典は 冒険の書から つかえます。</div>
         </div>
-        <div style="font-size:13px; color:#e2e8f0; line-height:1.5; margin-bottom:14px;">
-          【${this.escapeHtml(tierTitle)}】および該当する特典は、すでに冒険の書に獲得済みです。<br>
-          クーポンは冒険の書からご利用いただけます。
-        </div>
-        <button id="btn-already-claimed-close" class="command-button" style="width:100%; padding:10px; font-size:14px; background:#1e293b; border:1px solid var(--border-gold); color:#ffffff; border-radius:6px; cursor:pointer;">
-          閉じる
-        </button>
+        <button type="button" id="btn-already-claimed-close" class="dq-cancel-btn">◀ 冒険の書へもどる</button>
       </div>
     `;
 
     document.body.appendChild(overlay);
 
-    document.getElementById('btn-already-claimed-close').addEventListener('click', () => {
-      this.playBackSE();
-      overlay.remove();
-      this.navigateTo('quest-book');
-    });
+    const closeBtn = document.getElementById('btn-already-claimed-close');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => {
+        this.playBackSE();
+        overlay.remove();
+        this.navigateTo('quest-book');
+      });
+    }
   }
 
 
@@ -3654,379 +3796,178 @@ class YoidoreQuestApp {
   }
 
   /* ------------------------------------------------------------------------
-   * 3.7 店舗一覧 (カード形式 & フィルター)
+   * 3.7 店舗一覧 (スマホ版ドラクエ風 シンプル一覧表示)
    * ------------------------------------------------------------------------ */
   renderStoresView(container) {
-    const isFiltered = this.filters.area !== 'ALL' || 
-                       this.filters.category !== 'ALL' || 
-                       this.filters.style !== 'ALL' || 
-                       this.filters.type !== 'ALL' || 
-                       this.filters.takeout !== 'ALL' || 
-                       this.filters.openToday || 
-                       this.filters.quest || 
-                       this.filters.organizer || 
-                       this.filters.searchQuery !== '';
+    let filtered = this.getStores().filter(store => {
+      if (this.filters.organizer && !store.isOrganizer) return false;
+      if (this.filters.area !== 'ALL' && !this.matchesArea(store, this.filters.area)) return false;
+      if (this.filters.category !== 'ALL' && store.category !== this.filters.category) return false;
+      if (this.filters.style !== 'ALL' && store.style !== this.filters.style) return false;
+      if (this.filters.type !== 'ALL' && store.type !== this.filters.type) return false;
+      if (this.filters.takeout === 'YES' && !store.isTakeout) return false;
+      if (this.filters.openToday && !store.isOpenToday) return false;
+      if (this.filters.quest && !store.isQuestActive) return false;
+      if (this.filters.searchQuery) {
+        const q = this.filters.searchQuery.toLowerCase().trim();
+        return (store.name || '').toLowerCase().includes(q) ||
+               (store.catchphrase || '').toLowerCase().includes(q);
+      }
+      return true;
+    });
 
-    const areasList = this.getAreas();
-    const areaOptions = ['ALL', ...areasList].map(a => {
-      const label = a === 'ALL' ? '全エリア' : (a === '駅前' ? '駅前（三軒家周辺）' : a);
-      return `<option value="${a}" ${this.filters.area === a ? 'selected' : ''}>${label}</option>`;
-    }).join('');
+    filtered.sort((a, b) => String(a.id).localeCompare(String(b.id), 'ja', { numeric: true }));
 
-    const categoriesList = this.getCategories();
-    const catOptions = ['ALL', ...categoriesList].map(c => 
-      `<option value="${c}" ${this.filters.category === c ? 'selected' : ''}>${c === 'ALL' ? '全種類' : c}</option>`
-    ).join('');
+    // 選択条件に応じた上部メッセージ表示
+    const info = window.questApi?.currentSeason?.statusInfo;
+    const isCouponPhase = Boolean(info?.isCouponUsable);
+    const activeConds = [];
+    if (this.filters.area !== 'ALL') activeConds.push(`エリア：${this.getAreaDisplayLabel(this.filters.area)}`);
+    if (this.filters.category !== 'ALL') activeConds.push(`種類：${this.filters.category}`);
+    if (this.filters.style !== 'ALL') activeConds.push(`席：${this.filters.style}`);
+    if (this.filters.type !== 'ALL') activeConds.push(`タイプ：${this.filters.type}`);
+    if (this.filters.openToday) activeConds.push(isCouponPhase ? 'クーポン利用可' : '対応中のみ');
+    if (this.filters.quest) activeConds.push('お遊びゲームあり');
+    if (this.filters.takeout === 'YES') activeConds.push('テイクアウトOK');
+    if (this.filters.organizer) activeConds.push('運営店');
 
-    const stylesList = this.getStyles();
-    const styleOptions = ['ALL', ...stylesList].map(s => 
-      `<option value="${s}" ${this.filters.style === s ? 'selected' : ''}>${s === 'ALL' ? '全スタイル' : s}</option>`
-    ).join('');
+    if (this.filters.organizer && activeConds.length === 1) {
+      if (filtered.length === 0) {
+        this.typeMessage('＊「条件に一致する 運営店が みつかりませんでした。');
+      } else {
+        this.typeMessage(`＊「達成QR設置・グッズ交換ができる 運営店が ${filtered.length}軒 みつかった！`);
+      }
+    } else if (this.filters.openToday && info?.isBeforeEvent) {
+      this.typeMessage('＊「【開催準備中】現在はイベント開催前のため、どれクエ対応中の酒場はありません。');
+    } else if (this.filters.openToday && info?.isExpired) {
+      this.typeMessage('＊「イベントおよび酒場クーポンの利用期間は すべて終了いたしました。');
+    } else if (activeConds.length > 0) {
+      if (filtered.length === 0) {
+        this.typeMessage(`＊「【${activeConds.join(' / ')}】に 一致する酒場は みつかりませんでした。`);
+      } else {
+        this.typeMessage(`＊「【${activeConds.join(' / ')}】の 酒場が ${filtered.length}軒 みつかった！\n　きになる 酒場を えらんでくれ！`);
+      }
+    } else {
+      this.typeMessage(`＊「大正区の酒場が 全${filtered.length}軒 集結！\n　きになる 酒場を タップして 詳細をたしかめよう！`);
+    }
 
-    const typesList = this.getTypes();
-    const typeOptions = ['ALL', ...typesList].map(t => 
-      `<option value="${t}" ${this.filters.type === t ? 'selected' : ''}>${t === 'ALL' ? '全酔いどれタイプ' : t}</option>`
-    ).join('');
+    const cardsHtml = filtered.length > 0 ? filtered.map(store => {
+      const statusBadge = this.getStoreStatusBadge(store);
+      const availDates = this.getStoreAvailableDates(store);
+      const isOneDayOnly = availDates.length === 1;
+      const oneDayShortLabel = isOneDayOnly ? (this.formatShortDateWithDay(availDates[0]) || availDates[0]) : '';
 
-    container.innerHTML = `
-      <div class="rpg-window" id="store-filter-window">
-        <div class="rpg-window-header">
-          <span>▶ 絞り込み条件</span>
-          <div class="filter-header-action">
-            <button id="btn-reset-filters" class="filter-reset-btn ${isFiltered ? '' : 'hidden'}" type="button">✖ 条件クリア</button>
+      const cp = (store.catchphrase || '').trim();
+      const displayCp = cp ? ((cp.startsWith('「') && cp.endsWith('」')) ? cp : `「${cp}」`) : '';
+
+      const hasSet = Boolean(store.yoidoreSet && store.yoidoreSet.title);
+      const setPriceObj = hasSet ? formatPriceDisplay(store.yoidoreSet.price, false) : null;
+
+      const hasQuest = Boolean(store.isQuestActive && store.quest && (store.quest.title || store.quest.content) && store.quest.title !== '？？？？？');
+      const questPriceObj = hasQuest ? formatPriceDisplay(store.quest.price, true) : null;
+
+      return `
+        <div class="dq-store-card" data-id="${this.escapeHtml(store.id)}">
+          <!-- 1. 店名（ウィンドウ左右端まで接合した二重下線）＆営業ステータス -->
+          <div class="store-card-header">
+            <div class="store-card-title">${this.escapeHtml(store.name)}</div>
+            <span class="store-status-badge ${statusBadge.badgeClass}">${statusBadge.text}</span>
+          </div>
+
+          <!-- 2. キャッチコピー -->
+          ${displayCp ? `<div class="store-catch">${this.escapeHtml(displayCp)}</div>` : ''}
+
+          <!-- 3. 酔いどれセット -->
+          ${hasSet ? `
+            <div class="dq-simple-subbox">
+              <div class="dq-simple-subbox-head">
+                <span class="dq-simple-label">◆ 酔いどれセット</span>
+                ${setPriceObj ? `
+                  <span class="dq-simple-price">
+                    ${this.escapeHtml(setPriceObj.text)}
+                    ${!setPriceObj.hasTax ? `<span class="dq-simple-tax">(税込${store.yoidoreSet.charge === '込' ? '・チャージ料込' : ''})</span>` : ''}
+                  </span>
+                ` : ''}
+              </div>
+              <div class="dq-simple-title">${this.escapeHtml(store.yoidoreSet.title)}</div>
+            </div>
+          ` : ''}
+
+          <!-- 4. お遊びゲーム -->
+          ${hasQuest ? `
+            <div class="dq-simple-subbox">
+              <div class="dq-simple-subbox-head">
+                <span class="dq-simple-label">◆ お遊びゲーム</span>
+                ${(questPriceObj && !questPriceObj.isFree) ? `
+                  <span class="dq-simple-price">
+                    ${this.escapeHtml(questPriceObj.text)}
+                    ${!questPriceObj.hasTax ? `<span class="dq-simple-tax">(税込${store.quest.charge === '込' ? '・チャージ料込' : ''})</span>` : ''}
+                  </span>
+                ` : `
+                  <span class="dq-simple-price">
+                    参加無料
+                    ${store.quest.charge === '込' ? `<span class="dq-simple-tax">(チャージ料込)</span>` : ''}
+                  </span>
+                `}
+              </div>
+              <div class="dq-simple-title">${this.escapeHtml(store.quest.title || store.quest.content)}</div>
+            </div>
+          ` : ''}
+
+          <!-- 5. 店舗属性タグ一覧 -->
+          <div class="tag-row">
+            ${isOneDayOnly ? `<span class="tag tag-red">${this.escapeHtml(oneDayShortLabel)}限定</span>` : ''}
+            ${store.isOrganizer ? `<span class="tag tag-gold">運営店</span>` : ''}
+            ${store.area ? `<span class="tag">${this.escapeHtml(store.area)}</span>` : ''}
+            ${store.category ? `<span class="tag">${this.escapeHtml(store.category)}</span>` : ''}
+            ${store.style ? `<span class="tag">${this.escapeHtml(store.style)}</span>` : ''}
+            ${store.type ? `<span class="tag">${this.escapeHtml(store.type)}</span>` : ''}
+            ${store.isTakeout ? `<span class="tag">${this.escapeHtml(store.takeout)}</span>` : ''}
           </div>
         </div>
-        <div class="filter-box">
-          <div class="filter-row">
-            <select id="filter-area" class="filter-select">${areaOptions}</select>
-            <select id="filter-category" class="filter-select">${catOptions}</select>
-          </div>
-          <div class="filter-row">
-            <select id="filter-style" class="filter-select">${styleOptions}</select>
-            <select id="filter-type" class="filter-select">${typeOptions}</select>
-          </div>
-          <div class="filter-row">
-            <input type="text" id="filter-search" class="search-input" placeholder="酒場名・キーワード検索..." value="${this.filters.searchQuery}">
-          </div>
-          <div class="filter-chip-group">
-            <div class="filter-chip ${this.filters.openToday ? 'active' : ''}" id="chip-open-today">
-              ${window.questApi?.currentSeason?.statusInfo?.isCouponUsable ? 'クーポン利用可' : '対応中'}
-            </div>
-            <div class="filter-chip ${this.filters.quest ? 'active' : ''}" id="chip-quest">
-              お遊びゲーム
-            </div>
-            <div class="filter-chip ${this.filters.takeout === 'YES' ? 'active' : ''}" id="chip-takeout">
-              テイクアウト
-            </div>
-            <div class="filter-chip ${this.filters.organizer ? 'active' : ''}" id="chip-organizer">
-              運営店
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div id="stores-card-list-container" class="store-card-list">
-        <!-- JSで動的レンダリング -->
+      `;
+    }).join('') : `
+      <div class="dq-window" style="text-align:center; padding: 24px 12px; color: var(--text-dim);">
+        条件に一致する酒場が みつかりませんでした。<br>
+        <button type="button" class="dq-cmd-btn cmd-back" id="btn-empty-back-top" style="margin-top:12px;">
+          <span class="cmd-text">案内所へもどる</span>
+        </button>
       </div>
     `;
 
-    // 店舗カード一覧の部分更新関数（入力欄などのDOMを破棄しない）
-    const updateStoreList = () => {
-      let filtered = this.getStores().filter(store => {
-        if (this.filters.organizer && !store.isOrganizer) return false;
-        if (this.filters.area !== 'ALL') {
-          if (this.filters.area === '駅前') {
-            if (!['駅前', '三軒家東', '三軒家西'].includes(store.area)) return false;
-          } else if (store.area !== this.filters.area) {
-            return false;
-          }
-        }
-        if (this.filters.category !== 'ALL' && store.category !== this.filters.category) return false;
-        if (this.filters.style !== 'ALL' && store.style !== this.filters.style) return false;
-        if (this.filters.type !== 'ALL' && store.type !== this.filters.type) return false;
-        if (this.filters.takeout === 'YES' && !store.isTakeout) return false;
-        if (this.filters.openToday && !store.isOpenToday) return false;
-        if (this.filters.quest && !store.isQuestActive) return false;
-        if (this.filters.searchQuery) {
-          const q = this.filters.searchQuery.toLowerCase().trim();
-          return store.name.toLowerCase().includes(q) || 
-                 store.catchphrase.toLowerCase().includes(q);
-        }
-        return true;
-      });
+    container.innerHTML = `
+      <div id="stores-card-list-container" style="display:flex; flex-direction:column; gap:14px; margin-top: 8px;">
+        ${cardsHtml}
+      </div>
+      ${this.getFooterVersionHTML()}
+    `;
 
-      filtered.sort((a, b) => a.id.localeCompare(b.id, 'ja', { numeric: true }));
-
-      const hasFilter = this.filters.area !== 'ALL' || this.filters.category !== 'ALL' || this.filters.style !== 'ALL' || this.filters.type !== 'ALL' || this.filters.takeout === 'YES' || this.filters.openToday || this.filters.quest || this.filters.organizer || Boolean(this.filters.searchQuery);
-      if (this.filters.organizer) {
-        if (filtered.length === 0) {
-          this.typeMessage('条件に一致する運営店が見つかりませんでした。条件を変えて探してみよう！');
-        } else {
-          this.typeMessage(`達成QR設置・グッズ交換ができる運営店が ${filtered.length}軒あります！気になる酒場へ出発しよう！`);
-        }
-      } else if (this.filters.quest) {
-        if (filtered.length === 0) {
-          this.typeMessage('お遊びゲームに挑戦できる酒場が見つかりませんでした。条件を変えて探してみよう！');
-        } else {
-          this.typeMessage(`お遊びゲームに挑戦できる酒場が ${filtered.length}軒あります！気になるゲームに挑もう！`);
-        }
-      } else if (this.filters.openToday) {
-        const info = window.questApi?.currentSeason?.statusInfo;
-        if (info?.isBeforeEvent) {
-          this.typeMessage('【開催準備中】現在はイベント開催前のため、どれクエ対応中の酒場はありません。各酒場の情報を見て予習しよう！');
-        } else if (info?.isCouponUsable) {
-          if (filtered.length === 0) {
-            this.typeMessage('条件に一致する酒場が見つかりませんでした。条件を変えて探してみよう！');
-          } else {
-            const couponEndDateStr = window.questApi?.currentSeason?.coupon_valid_until ? (this.formatShortDateWithDay ? this.formatShortDateWithDay(window.questApi.currentSeason.coupon_valid_until) : window.questApi.currentSeason.coupon_valid_until) : '';
-            this.typeMessage(`【酒場クーポン利用期間中】獲得したクーポンを各酒場でご利用いただけます！${couponEndDateStr ? `（利用期限: ${couponEndDateStr}まで）` : ''}気になる酒場へ出発しよう！`);
-          }
-        } else if (info?.isExpired) {
-          this.typeMessage('イベントおよび酒場クーポンの利用期間はすべて終了いたしました。ご参加ありがとうございました！');
-        } else if (filtered.length === 0) {
-          this.typeMessage('現在、どれクエ対応時間内の酒場は見つかりませんでした。各店の提供時間をご確認ください。');
-        } else {
-          this.typeMessage(`現在どれクエ対応中の酒場が ${filtered.length}軒あります！気になる酒場へ出発しよう！`);
-        }
-      } else if (hasFilter) {
-        if (filtered.length === 0) {
-          this.typeMessage('条件に一致する酒場が見つかりませんでした。条件を変えて探してみよう！');
-        } else {
-          this.typeMessage(`条件に一致する酒場が ${filtered.length}軒見つかりました！気になる酒場を決めて出発しよう！`);
-        }
-      } else {
-        this.typeMessage(`大正区の酒場が ${filtered.length}軒集結！気になる酒場をタップしてメニューやお遊びゲームを確かめよう！`);
-      }
-
-      const cardsHtml = filtered.length > 0 ? filtered.map(store => {
-        const statusBadge = this.getStoreStatusBadge(store);
-        return `
-        <div class="store-card" data-id="${store.id}">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-            <div class="store-name">
-              <span>${store.name}</span>
-            </div>
-            <span class="store-status-badge ${statusBadge.badgeClass}" style="flex-shrink:0;">
-              ${statusBadge.text}
-            </span>
-          </div>
-
-          ${store.catchphrase && store.catchphrase.trim() ? (() => {
-            const cp = store.catchphrase.trim();
-            const displayCp = (cp.startsWith('「') && cp.endsWith('」')) ? cp : `「${cp}」`;
-            return `<div class="store-catchphrase">${displayCp}</div>`;
-          })() : ''}
-
-          <div class="store-previews" style="margin-top:6px;">
-            ${(() => {
-              if (!store.yoidoreSet || !store.yoidoreSet.title) return '';
-              const setPriceObj = formatPriceDisplay(store.yoidoreSet.price, false);
-              return `
-                <div class="store-set-preview">
-                  <div class="preview-header">
-                    <span class="preview-label">🍺 酔いどれセット:</span>
-                    ${setPriceObj ? `
-                      <span class="store-price">
-                        ${setPriceObj.text}
-                        ${!setPriceObj.hasTax ? `<span style="font-size:11px; color:var(--text-dim); font-weight:normal; margin-left:3px;">(税込${store.yoidoreSet.charge === '込' ? '・チャージ料込' : ''})</span>` : ''}
-                      </span>
-                    ` : ''}
-                  </div>
-                  <div class="preview-title">${store.yoidoreSet.title}</div>
-                </div>
-              `;
-            })()}
-
-            ${(() => {
-              if (!store.isQuestActive) return '';
-              const questPriceObj = formatPriceDisplay(store.quest.price, true);
-              return `
-                <div class="store-quest-preview">
-                  <div class="preview-header">
-                    <span class="preview-label">🎲 お遊びゲーム:</span>
-                    ${(questPriceObj && !questPriceObj.isFree) ? `
-                      <span class="store-price">
-                        ${questPriceObj.text}
-                        ${!questPriceObj.hasTax ? `<span style="font-size:11px; color:var(--text-dim); font-weight:normal; margin-left:3px;">(税込${store.quest.charge === '込' ? '・チャージ料込' : ''})</span>` : ''}
-                      </span>
-                    ` : `
-                      <span style="font-size:14px; color:#00ffaa; font-weight:bold;">
-                        🟢 無料
-                        ${store.quest.charge === '込' ? `<span style="font-size:11px; color:var(--text-dim); font-weight:normal; margin-left:3px;">(チャージ料込)</span>` : ''}
-                      </span>
-                    `}
-                  </div>
-                  <div class="preview-title">${store.quest.title || store.quest.content}</div>
-                </div>
-              `;
-            })()}
-          </div>
-
-          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:8px; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.15);">
-            ${(() => {
-              const availDates = this.getStoreAvailableDates(store);
-              if (availDates.length !== 1) return '';
-              const shortLabel = this.formatShortDateWithDay(availDates[0]) || availDates[0];
-              return `<span class="tag" style="background:#7f1d1d; color:#fca5a5; border-color:#ef4444; font-weight:bold;">${this.escapeHtml(shortLabel)}限定</span>`;
-            })()}
-            ${store.isOrganizer ? `<span class="tag" style="background:#1e3a8a; color:#93c5fd; border-color:#3b82f6;">運営店</span>` : ''}
-            ${store.area ? `<span class="tag tag-area">${store.area}</span>` : ''}
-            ${store.category ? `<span class="tag">${store.category}</span>` : ''}
-            ${store.style ? `<span class="tag tag-style">${store.style}</span>` : ''}
-            ${store.type ? `<span class="tag tag-type">${store.type}</span>` : ''}
-            ${store.isTakeout ? `<span class="tag tag-takeout">${store.takeout}</span>` : ''}
-          </div>
-        </div>
-        `;
-      }).join('') : `
-        <div class="rpg-window text-center" style="padding: 20px; color: var(--text-dim);">
-          条件に一致する酒場が見つかりませんでした。<br>フィルターを変更してください。
-        </div>
-      `;
-
-      const listContainer = document.getElementById('stores-card-list-container');
-      if (listContainer) {
-        listContainer.innerHTML = cardsHtml;
-
-        listContainer.querySelectorAll('.store-card').forEach(card => {
-          card.addEventListener('mouseenter', () => this.playCursorSE());
-          card.addEventListener('click', () => {
-            this.playSelectSE();
-            const storeId = card.dataset.id;
-            const store = this.getStores().find(s => s.id === storeId);
-            if (store) {
-              this.navigateTo('detail', { store });
-            }
-          });
-        });
-      }
-
-      // 条件クリアボタンの表示制御
-      const currentFiltered = this.filters.area !== 'ALL' || 
-                              this.filters.category !== 'ALL' || 
-                              this.filters.style !== 'ALL' || 
-                              this.filters.type !== 'ALL' || 
-                              this.filters.takeout !== 'ALL' || 
-                              this.filters.openToday || 
-                              this.filters.quest || 
-                              this.filters.organizer || 
-                              Boolean(this.filters.searchQuery && this.filters.searchQuery.trim());
-      const resetBtnElem = document.getElementById('btn-reset-filters');
-      if (resetBtnElem) {
-        resetBtnElem.classList.toggle('hidden', !currentFiltered);
-      }
-
-      this.updateStickyFilterBar();
-      this.updateHistoryFilters();
-    };
-
-    // 初回レンダリング
-    updateStoreList();
-
-    // 条件リセットボタン
-    const resetBtn = document.getElementById('btn-reset-filters');
-    if (resetBtn) {
-      resetBtn.addEventListener('click', () => {
+    container.querySelectorAll('.dq-store-card').forEach(card => {
+      card.addEventListener('mouseenter', () => this.playCursorSE());
+      card.addEventListener('click', () => {
         this.playSelectSE();
-        this.resetFilters();
-        this.renderStoresView(container);
+        const storeId = card.dataset.id;
+        const store = this.getStores().find(s => String(s.id) === String(storeId));
+        if (store) {
+          this.navigateTo('detail', { store });
+        }
       });
-    }
-
-    // ドロップダウン選択チェンジイベント
-    const onFilterChange = () => {
-      this.playSelectSE();
-      this.filters.area = document.getElementById('filter-area').value;
-      this.filters.category = document.getElementById('filter-category').value;
-      this.filters.style = document.getElementById('filter-style').value;
-      this.filters.type = document.getElementById('filter-type').value;
-      this.lastStoresScrollY = 0;
-      updateStoreList();
-    };
-
-    document.getElementById('filter-area').addEventListener('change', onFilterChange);
-    document.getElementById('filter-category').addEventListener('change', onFilterChange);
-    document.getElementById('filter-style').addEventListener('change', onFilterChange);
-    document.getElementById('filter-type').addEventListener('change', onFilterChange);
-
-    // キーワード検索（IME日本語入力変換対応）
-    const searchInput = document.getElementById('filter-search');
-    let isComposing = false;
-
-    searchInput.addEventListener('compositionstart', () => {
-      isComposing = true;
     });
 
-    searchInput.addEventListener('compositionend', (e) => {
-      isComposing = false;
-      this.filters.searchQuery = e.target.value;
-      this.lastStoresScrollY = 0;
-      updateStoreList();
-    });
-
-    let searchTimeout;
-    searchInput.addEventListener('input', (e) => {
-      this.filters.searchQuery = e.target.value;
-      if (isComposing) return; // 日本語入力・漢字変換中はリアルタイム検索によるカード更新をスキップ
-      
-      clearTimeout(searchTimeout);
-      searchTimeout = setTimeout(() => {
-        this.lastStoresScrollY = 0;
-        updateStoreList();
-      }, 250);
-    });
-
-    // 今日営業のみチップ
-    const chipOpenToday = document.getElementById('chip-open-today');
-    if (chipOpenToday) {
-      chipOpenToday.addEventListener('click', () => {
-        this.playSelectSE();
-        this.filters.openToday = !this.filters.openToday;
-        chipOpenToday.classList.toggle('active', this.filters.openToday);
-        this.lastStoresScrollY = 0;
-        updateStoreList();
+    const emptyBackBtn = document.getElementById('btn-empty-back-top');
+    if (emptyBackBtn) {
+      emptyBackBtn.addEventListener('click', () => {
+        this.playBackSE();
+        this.navigateTo('top');
       });
     }
 
-    // クエストありチップ
-    const chipQuest = document.getElementById('chip-quest');
-    if (chipQuest) {
-      chipQuest.addEventListener('click', () => {
-        this.playSelectSE();
-        this.filters.quest = !this.filters.quest;
-        chipQuest.classList.toggle('active', this.filters.quest);
-        this.lastStoresScrollY = 0;
-        updateStoreList();
-      });
-    }
-
-    // テイクアウト可のみチップ
-    const chipTakeout = document.getElementById('chip-takeout');
-    if (chipTakeout) {
-      chipTakeout.addEventListener('click', () => {
-        this.playSelectSE();
-        this.filters.takeout = (this.filters.takeout === 'YES') ? 'ALL' : 'YES';
-        chipTakeout.classList.toggle('active', this.filters.takeout === 'YES');
-        this.lastStoresScrollY = 0;
-        updateStoreList();
-      });
-    }
-
-    // 運営店のみチップ
-    const chipOrganizer = document.getElementById('chip-organizer');
-    if (chipOrganizer) {
-      chipOrganizer.addEventListener('click', () => {
-        this.playSelectSE();
-        this.filters.organizer = !this.filters.organizer;
-        chipOrganizer.classList.toggle('active', this.filters.organizer);
-        this.lastStoresScrollY = 0;
-        updateStoreList();
-      });
-    }
+    this.updateStickyFilterBar();
+    this.updateHistoryFilters();
   }
 
   /* ------------------------------------------------------------------------
-   * 3.8 酒場詳細
+   * 3.8 酒場詳細 (スマホ版ドラクエ風 ステータス詳細ウィンドウ)
    * ------------------------------------------------------------------------ */
   renderDetailView(container) {
     const store = this.selectedStore;
@@ -4039,12 +3980,11 @@ class YoidoreQuestApp {
     store.isOpenToday = checkIsOpenToday(store);
 
     const activeSeason = window.questApi?.currentSeason;
-    const info = activeSeason?.statusInfo;
 
     if (store.isOrganizer) {
-      this.typeMessage(`「${store.name}」は大正酔いどれクエストの運営店です！達成QRコードの読み取りやグッズ交換ができます。`);
+      this.typeMessage(`＊「【${store.name}】は 大正酔いどれクエストの 運営店です！\n　達成QRコードの読取や グッズ交換ができます。`);
     } else {
-      this.typeMessage(`「${store.name}」の情報です。どれクエ対応時間やメニューをご確認いただけます。`);
+      this.typeMessage(`＊「【${store.name}】の くわしい情報です。\n　対応時間や 酔いどれセットを たしかめよう！`);
     }
 
     const conditions = store.conditions || {
@@ -4067,153 +4007,147 @@ class YoidoreQuestApp {
     const paymentMethods = Array.isArray(store.paymentMethods) && store.paymentMethods.length > 0
       ? store.paymentMethods
       : (store.payment ? String(store.payment).split(/[,、/|]/).map(p => p.trim()).filter(Boolean) : []);
-    const paymentTagsHtml = paymentMethods.map(p => `<span class="tag" style="background:rgba(255,255,255,0.08); border-color:#8b7333; font-size:11px; padding:2px 6px;">${this.escapeHtml(p)}</span>`).join('');
 
     const statusBadge = this.getStoreStatusBadge(store);
+    const cp = (store.catchphrase || '').trim();
+    const displayCp = cp ? ((cp.startsWith('「') && cp.endsWith('」')) ? cp : `「${cp}」`) : '';
+
+    let directUrl = String(store.googleMapUrl || store.map_url || '').trim();
+    if (!/^https?:\/\//i.test(directUrl) || directUrl.includes('google.com/maps/search')) {
+      directUrl = '';
+    }
+    const rawQuery = store.address || (store.name ? (store.name.includes('大正') ? store.name : `大阪市大正区 ${store.name}`) : '大阪市大正区');
+    const mapQuery = rawQuery.trim();
+    let effectiveMapUrl = directUrl;
+    if (!effectiveMapUrl && store.effectiveMapUrl && /^https?:\/\//i.test(store.effectiveMapUrl)) {
+      effectiveMapUrl = store.effectiveMapUrl;
+    }
+    if (!effectiveMapUrl) {
+      effectiveMapUrl = mapQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}` : 'https://www.google.com/maps';
+    }
+    const rawInsta = String(store.instagramUrl || store.insta_url || '').trim();
+    const validInstaUrl = /^https?:\/\//i.test(rawInsta) ? rawInsta : '';
 
     container.innerHTML = `
-      <div class="detail-section">
-        <!-- 1. 酒場基本情報枠 -->
-        <div class="rpg-window gold-border">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-            <div>
-              <h2 class="detail-store-name" style="margin:0;">${store.name}</h2>
-              ${store.catchphrase ? `<div class="detail-catchphrase" style="margin-top:4px;">"${store.catchphrase}"</div>` : ''}
-            </div>
-            <span class="store-status-badge ${statusBadge.badgeClass}" style="flex-shrink:0;">
-              ${statusBadge.text}
-            </span>
+      <div style="display:flex; flex-direction:column; gap:18px; margin-top: 10px;">
+        <!-- 1. 酒場の基本情報ウィンドウ -->
+        <div class="dq-window gold-window">
+          <div class="dq-title-plate">◆ 酒場の基本情報</div>
+          <div class="store-card-header">
+            <div class="store-card-title" style="font-size: 18px;">${this.escapeHtml(store.name)}</div>
+            <span class="store-status-badge ${statusBadge.badgeClass}">${statusBadge.text}</span>
+          </div>
+          ${displayCp ? `<div class="store-catch" style="margin-bottom: 10px;">${this.escapeHtml(displayCp)}</div>` : ''}
+
+          <div class="tag-row" style="margin-top:0; padding-top:0; border-top:none; margin-bottom: 10px;">
+            ${isOneDayOnly ? `<span class="tag tag-red">${this.escapeHtml(oneDayShortLabel)}限定</span>` : ''}
+            ${store.isOrganizer ? `<span class="tag tag-gold">運営店</span>` : ''}
+            ${store.area ? `<span class="tag">${this.escapeHtml(store.area)}</span>` : ''}
+            ${store.category ? `<span class="tag">${this.escapeHtml(store.category)}</span>` : ''}
+            ${store.style ? `<span class="tag">${this.escapeHtml(store.style)}</span>` : ''}
+            ${store.type ? `<span class="tag">${this.escapeHtml(store.type)}</span>` : ''}
+            ${store.isTakeout ? `<span class="tag">${this.escapeHtml(store.takeout)}</span>` : ''}
           </div>
 
-          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:10px;">
-            ${isOneDayOnly ? `<span class="tag" style="background:#7f1d1d; color:#fca5a5; border-color:#ef4444; font-weight:bold;">${this.escapeHtml(oneDayShortLabel)}限定</span>` : ''}
-            ${store.isOrganizer ? `<span class="tag" style="background:#1e3a8a; color:#93c5fd; border-color:#3b82f6;">運営店</span>` : ''}
-            ${store.area ? `<span class="tag tag-area">${store.area}</span>` : ''}
-            ${store.category ? `<span class="tag">${store.category}</span>` : ''}
-            ${store.style ? `<span class="tag tag-style">${store.style}</span>` : ''}
-            ${store.type ? `<span class="tag tag-type">${store.type}</span>` : ''}
-            ${store.isTakeout ? `<span class="tag tag-takeout">${store.takeout}</span>` : ''}
-          </div>
+          <table class="dq-info-table">
+            ${store.address ? `
+              <tr>
+                <th>住所</th>
+                <td>${this.escapeHtml(store.address)}</td>
+              </tr>
+            ` : ''}
+            ${paymentMethods.length > 0 ? `
+              <tr>
+                <th>支払方法</th>
+                <td>${this.escapeHtml(paymentMethods.join(' / '))}</td>
+              </tr>
+            ` : ''}
+          </table>
 
-          ${store.address ? `
-            <div class="detail-address-row" style="margin-top:10px; font-size:13px; color:#cbd5e1; display:flex; align-items:flex-start; gap:6px; line-height:1.4;">
-              <span style="color:var(--text-yellow); flex-shrink:0;">📍</span>
-              <span style="word-break:break-all;">${this.escapeHtml(store.address)}</span>
-            </div>
-          ` : ''}
-
-          ${paymentTagsHtml ? `
-            <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border-gold, #8b7333); display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <span style="font-size:13px; color:var(--text-yellow, #ffd700); font-weight:bold;">💳 支払い方法:</span>
-              <div class="payment-tags" style="display:inline-flex; gap:6px; flex-wrap:wrap;">${paymentTagsHtml}</div>
+          ${store.isOrganizer ? `
+            <div style="margin-top: 10px; padding: 8px 10px; background: #000000; border: 1px dashed var(--border-gold); border-radius: 4px; font-size: 12px; color: var(--text-yellow); line-height: 1.5;">
+              ★ 運営店：紙の冒険の書にサインが集まったら、店内の「達成QRコード」を読み取って特典解放やグッズ交換を行えます。
             </div>
           ` : ''}
         </div>
 
-        <!-- 運営店インフォメーション枠 -->
-        ${store.isOrganizer ? `
-          <div class="rpg-window" style="background: rgba(30, 58, 138, 0.25); border: 1px solid #3b82f6;">
-            <div style="font-size:13px; color:#93c5fd; font-weight:bold;">【大正酔いどれクエスト 運営店】</div>
-            <div style="font-size:12px; color:#cbd5e1; margin-top:4px; line-height:1.5;">
-              この店舗には「達成QRコード」が設置されています。紙の冒険の書にサインが集まったら、店内の達成QRを読み取って特典解放やグッズ交換を行えます。
-            </div>
-          </div>
-        ` : ''}
-
-        <!-- 2. どれクエ対象時間枠 -->
-        <div class="rpg-window">
-          <div class="rpg-window-header">
-            <span>⏰ どれクエ対象時間</span>
-          </div>
+        <!-- 2. どれクエ対象時間＆提供日カレンダー -->
+        <div class="dq-window">
+          <div class="dq-title-plate">◆ どれクエ対象時間</div>
           ${calendarDates.length > 0 ? `
-            <div class="service-dates-calendar-box" style="padding: 8px 6px 10px; border-bottom: 1px dashed rgba(255,255,255,0.18); margin-bottom: 4px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                <span style="font-size:13px; color:var(--text-yellow, #ffd700); font-weight:bold;">📅 提供日</span>
-                ${isAllSeasonDays ? `
-                  <span style="font-size:12px; color:#4ade80; font-weight:bold;">🟢 期間中 毎日提供（全${calendarDates.length}日間）</span>
-                ` : (isOneDayOnly ? `
-                  <span style="font-size:11.5px; color:#fca5a5; background:#7f1d1d; border:1px solid #ef4444; padding:1px 7px; border-radius:4px; font-weight:bold;">🔴 ${this.escapeHtml(oneDayShortLabel)} のみ限定提供</span>
-                ` : `
-                  <span style="font-size:12px; color:#fde047; font-weight:bold;">🟡 指定日のみ提供（計${availDates.length}日間）</span>
-                `)}
-              </div>
-              <div style="display:grid; grid-template-columns:repeat(5, 1fr); gap:5px;">
-                ${calendarDates.map(dStr => {
-                  const isOpenDay = availSet.has(dStr);
-                  const parts = String(dStr).split('T')[0].split('-');
-                  const m = parts.length >= 3 ? parseInt(parts[1], 10) : '';
-                  const d = parts.length >= 3 ? parseInt(parts[2], 10) : dStr;
-                  const dtObj = parts.length >= 3 ? new Date(parseInt(parts[0], 10), m - 1, d) : null;
-                  const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
-                  const wName = (dtObj && !isNaN(dtObj.getTime())) ? dayNames[dtObj.getDay()] : '';
-                  const wColor = !isOpenDay ? '#64748b' : (wName === '日' ? '#fca5a5' : (wName === '土' ? '#93c5fd' : '#fde047'));
-                  return isOpenDay ? `
-                    <div style="background:rgba(234, 179, 8, 0.18); border:1px solid #eab308; border-radius:5px; padding:4px 2px; text-align:center; box-shadow:0 0 6px rgba(234,179,8,0.2);">
-                      <div style="font-size:12px; font-weight:bold; color:#ffffff; line-height:1.2;">${m}/${d}</div>
-                      <div style="font-size:10px; font-weight:bold; color:${wColor}; line-height:1.15; margin-top:1px;">(${wName})</div>
-                    </div>
-                  ` : `
-                    <div style="background:rgba(15, 23, 42, 0.35); border:1px dashed #334155; border-radius:5px; padding:4px 2px; text-align:center; opacity:0.38;">
-                      <div style="font-size:12px; color:#64748b; line-height:1.2;">${m}/${d}</div>
-                      <div style="font-size:10px; color:#64748b; line-height:1.15; margin-top:1px;">(${wName})</div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+              <span style="font-size:12px; color:var(--text-dim); font-weight:bold;">提供カレンダー</span>
+              ${isAllSeasonDays ? `
+                <span style="font-size:12px; color:var(--text-yellow); font-weight:bold;">期間中 毎日提供（全${calendarDates.length}日間）</span>
+              ` : (isOneDayOnly ? `
+                <span class="tag tag-red">${this.escapeHtml(oneDayShortLabel)} のみ限定提供</span>
+              ` : `
+                <span style="font-size:12px; color:var(--text-yellow); font-weight:bold;">指定日のみ提供（計${availDates.length}日間）</span>
+              `)}
+            </div>
+            <div class="dq-calendar-grid">
+              ${calendarDates.map(dStr => {
+                const isOpenDay = availSet.has(dStr);
+                const parts = String(dStr).split('T')[0].split('-');
+                const m = parts.length >= 3 ? parseInt(parts[1], 10) : '';
+                const d = parts.length >= 3 ? parseInt(parts[2], 10) : dStr;
+                const dtObj = parts.length >= 3 ? new Date(parseInt(parts[0], 10), m - 1, d) : null;
+                const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+                const wName = (dtObj && !isNaN(dtObj.getTime())) ? dayNames[dtObj.getDay()] : '';
+                return `
+                  <div class="dq-cal-cell ${isOpenDay ? 'active' : 'inactive'}">
+                    <div class="cal-date">${m}/${d}</div>
+                    <div class="cal-day">(${wName})</div>
+                  </div>
+                `;
+              }).join('')}
             </div>
           ` : ''}
-          <table class="info-table">
+
+          <table class="dq-info-table" style="margin-top: 8px;">
             ${conditions.hours ? `
               <tr>
                 <th>提供時間</th>
                 <td>
-                  <strong style="color:#ffffff;">${conditions.hours}</strong>
-                  ${conditions.timeNotes ? `
-                    <div style="font-size:13px; color:#fde68a; margin-top:4px; line-height:1.4;">
-                      💡 ${this.escapeHtml(conditions.timeNotes)}
-                    </div>
-                  ` : ''}
+                  <strong>${this.escapeHtml(conditions.hours)}</strong>
+                  ${conditions.timeNotes ? `<div style="font-size:12px; color:var(--text-yellow); margin-top:2px;">※ ${this.escapeHtml(conditions.timeNotes)}</div>` : ''}
                 </td>
               </tr>
             ` : ''}
             ${conditions.limit ? `
               <tr>
                 <th>限定数</th>
-                <td><span style="color:#ffffff;">${conditions.limit}</span> ${conditions.soldOutEnd ? '<span style="font-size:12px; color:var(--text-yellow);">（売切終了）</span>' : ''}</td>
+                <td>${this.escapeHtml(conditions.limit)} ${conditions.soldOutEnd ? '<span style="font-size:12px; color:var(--text-yellow);">（売切終了）</span>' : ''}</td>
               </tr>
             ` : ''}
             ${store.takeout ? `
               <tr>
                 <th>テイクアウト</th>
-                <td><span style="color:#ffffff;">${store.takeout}</span></td>
+                <td>${this.escapeHtml(store.takeout)}</td>
               </tr>
             ` : ''}
           </table>
+
           ${isExcludedFromAllStores ? `
-            <div style="margin-top: 10px; padding: 8px 10px; background: rgba(245, 158, 11, 0.1); border-left: 3px solid #f59e0b; border-radius: 4px; font-size: 12px; color: #f1f5f9; line-height: 1.5;">
-              <div style="color: #fde68a; font-weight: bold; margin-bottom: 2px;">
-                <i class="fa-solid fa-crown text-gold"></i> 全店制覇に関するご案内
-              </div>
-              ※営業日時の都合上（イベント期間中1日のみ営業のため）、本店舗へのご来店がなくても「全店制覇」を達成可能です。ご来店時は通常通りハシゴ軒数（1軒）に加算されます。
+            <div style="margin-top: 10px; padding: 8px 10px; background: #000000; border: 1px dashed var(--border-gold); border-radius: 4px; font-size: 12px; color: var(--text-main); line-height: 1.5;">
+              <span style="color:var(--text-yellow); font-weight:bold;">※ 全店制覇に関するご案内：</span>イベント期間中1日のみ営業のため、本店舗へのご来店がなくても「全店制覇」を達成可能です（来店時は通常通り1軒に加算されます）。
             </div>
           ` : ''}
         </div>
 
-        <!-- 3. 酔いどれセット情報枠 -->
+        <!-- 3. 酔いどれセット情報 -->
         ${store.yoidoreSet && store.yoidoreSet.title ? `
-          <div class="rpg-window">
-            <div class="rpg-window-header">
-              <span>🍺 酔いどれセット情報</span>
-            </div>
-            <table class="info-table">
+          <div class="dq-window">
+            <div class="dq-title-plate">◆ 酔いどれセット情報</div>
+            <table class="dq-info-table">
               <tr>
                 <th>セット名</th>
-                <td><span class="text-yellow" style="font-size:16px; font-weight:bold;">${store.yoidoreSet.title}</span></td>
+                <td><strong style="color:var(--text-yellow); font-size:15px;">${this.escapeHtml(store.yoidoreSet.title)}</strong></td>
               </tr>
               ${store.yoidoreSet.content ? `
                 <tr>
                   <th>内容</th>
-                  <td style="line-height:1.6; color:#ffffff; font-size:14px;">${store.yoidoreSet.content}</td>
+                  <td>${this.escapeHtml(store.yoidoreSet.content)}</td>
                 </tr>
               ` : ''}
               ${(() => {
@@ -4223,131 +4157,111 @@ class YoidoreQuestApp {
                   <tr>
                     <th>金額</th>
                     <td>
-                      <div style="display:flex; align-items:baseline; gap:6px; flex-wrap:wrap;">
-                        <strong class="text-green" style="font-size:19px;">${setPriceObj.text}</strong>
-                        ${!setPriceObj.hasTax ? `<span style="font-size:12px; color:#cbd5e1;">(税込)</span>` : ''}
-                        ${store.yoidoreSet.charge ? `
-                          <span style="font-size:12px; color:#ffffff; background:rgba(255,255,255,0.15); padding:2px 8px; border-radius:4px;">
-                            チャージ: ${store.yoidoreSet.charge === '込' ? '込' : (store.yoidoreSet.charge === '不要' || store.yoidoreSet.charge === '0' || store.yoidoreSet.charge === '無し' ? 'なし' : store.yoidoreSet.charge)}
-                          </span>
-                        ` : ''}
-                      </div>
+                      <strong style="color:var(--text-yellow); font-size:17px;">${this.escapeHtml(setPriceObj.text)}</strong>
+                      ${!setPriceObj.hasTax ? `<span style="font-size:12px; color:var(--text-dim); margin-left:4px;">(税込)</span>` : ''}
                     </td>
                   </tr>
                 `;
               })()}
+              ${store.yoidoreSet.charge ? `
+                <tr>
+                  <th>チャージ</th>
+                  <td>${this.escapeHtml(store.yoidoreSet.charge === '込' ? '込' : (store.yoidoreSet.charge === '不要' || store.yoidoreSet.charge === '0' || store.yoidoreSet.charge === '無し' ? 'なし' : store.yoidoreSet.charge))}</td>
+                </tr>
+              ` : ''}
               ${store.yoidoreSet.notes ? `
                 <tr>
                   <th>備考</th>
-                  <td style="font-size:14px; color:#e2e8f0; line-height:1.5;">${store.yoidoreSet.notes}</td>
+                  <td style="font-size:12.5px; color:var(--text-dim);">${this.escapeHtml(store.yoidoreSet.notes)}</td>
                 </tr>
               ` : ''}
             </table>
           </div>
         ` : ''}
 
-        <!-- 4. 酒場クエスト情報枠 -->
+        <!-- 4. お遊びゲーム情報 -->
         ${(store.isQuestActive && store.quest && store.quest.title && store.quest.title !== '？？？？？') ? `
-          <div class="rpg-window">
-            <div class="rpg-window-header">
-              <span>🎲 お遊びゲーム情報</span>
-            </div>
-            <table class="info-table">
+          <div class="dq-window">
+            <div class="dq-title-plate">◆ お遊びゲーム情報</div>
+            <table class="dq-info-table">
               <tr>
-                <th>お遊びゲーム名</th>
-                <td><span class="text-yellow" style="font-size:16px; font-weight:bold;">${store.quest.title}</span></td>
+                <th>ゲーム名</th>
+                <td><strong style="color:var(--text-yellow); font-size:15px;">${this.escapeHtml(store.quest.title)}</strong></td>
               </tr>
               ${store.quest.content ? `
                 <tr>
                   <th>内容</th>
-                  <td style="line-height:1.6; color:#ffffff; font-size:14px;">${store.quest.content}</td>
+                  <td>${this.escapeHtml(store.quest.content)}</td>
                 </tr>
               ` : ''}
               <tr>
                 <th>料金</th>
                 <td>
-                  <div style="display:flex; align-items:baseline; gap:6px; flex-wrap:wrap;">
-                    ${(() => {
-                      const questPriceObj = formatPriceDisplay(store.quest.price, true);
-                      if (questPriceObj && !questPriceObj.isFree) {
-                        return `
-                          <strong class="text-green" style="font-size:19px;">${questPriceObj.text}</strong>
-                          ${!questPriceObj.hasTax ? `<span style="font-size:12px; color:#cbd5e1;">(税込)</span>` : ''}
-                        `;
-                      }
-                      return `<span class="quest-fee-badge" style="font-size:12px;">🟢 参加無料</span>`;
-                    })()}
-                    ${store.quest.charge && store.quest.charge !== '不要' && store.quest.charge !== '0' && store.quest.charge !== '無し' ? `
-                      <span style="font-size:12px; color:#ffffff; background:rgba(255,255,255,0.15); padding:2px 8px; border-radius:4px;">
-                        チャージ: ${store.quest.charge}
-                      </span>
-                    ` : ''}
-                  </div>
+                  ${(() => {
+                    const questPriceObj = formatPriceDisplay(store.quest.price, true);
+                    if (questPriceObj && !questPriceObj.isFree) {
+                      return `<strong style="color:var(--text-yellow); font-size:16px;">${this.escapeHtml(questPriceObj.text)}</strong>${!questPriceObj.hasTax ? '<span style="font-size:12px; color:var(--text-dim); margin-left:4px;">(税込)</span>' : ''}`;
+                    }
+                    return `<strong style="color:var(--text-yellow);">参加無料</strong>`;
+                  })()}
+                  ${store.quest.charge && store.quest.charge !== '不要' && store.quest.charge !== '0' && store.quest.charge !== '無し' ? `<span style="font-size:12px; color:var(--text-dim); margin-left:6px;">(チャージ: ${this.escapeHtml(store.quest.charge)})</span>` : ''}
                 </td>
               </tr>
               ${store.quest.notes ? `
                 <tr>
                   <th>備考</th>
-                  <td style="font-size:14px; color:#e2e8f0; line-height:1.5;">${store.quest.notes}</td>
+                  <td style="font-size:12.5px; color:var(--text-dim);">${this.escapeHtml(store.quest.notes)}</td>
                 </tr>
               ` : ''}
             </table>
           </div>
         ` : ''}
 
-        <!-- 5. 酒場写真ギャラリー -->
+        <!-- 5. オモロイ人（酒場写真） -->
         ${(store.photoUrl || store.photo_url) ? `
-          <div class="rpg-window">
-            <div class="rpg-window-header">
-              <span>📷 オモロイ人</span>
-            </div>
+          <div class="dq-window">
+            <div class="dq-title-plate">◆ オモロイ人</div>
             <div class="detail-photo-box">
-              <img src="${store.photoUrl || store.photo_url}" alt="${store.name}のオモロイ人写真" class="detail-photo-img" onerror="this.closest('.rpg-window').style.display='none';">
+              <img src="${this.escapeHtml(store.photoUrl || store.photo_url)}" alt="${this.escapeHtml(store.name)}のオモロイ人写真" class="detail-photo-img" onerror="this.closest('.dq-window').style.display='none';">
             </div>
           </div>
         ` : ''}
 
-        <!-- 外部リンク (Googleマップ / Instagram) -->
-        ${(() => {
-          let directUrl = String(store.googleMapUrl || store.map_url || '').trim();
-          if (!/^https?:\/\//i.test(directUrl) || directUrl.includes('google.com/maps/search')) {
-            directUrl = '';
-          }
-          const rawQuery = store.address || (store.name ? (store.name.includes('大正') ? store.name : `大阪市大正区 ${store.name}`) : '大阪市大正区');
-          const mapQuery = rawQuery.trim();
-          let effectiveMapUrl = directUrl;
-          if (!effectiveMapUrl && store.effectiveMapUrl && /^https?:\/\//i.test(store.effectiveMapUrl)) {
-            effectiveMapUrl = store.effectiveMapUrl;
-          }
-          if (!effectiveMapUrl) {
-            effectiveMapUrl = mapQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}` : 'https://www.google.com/maps';
-          }
-          const rawInsta = String(store.instagramUrl || store.insta_url || '').trim();
-          const validInstaUrl = /^https?:\/\//i.test(rawInsta) ? rawInsta : '';
+        <!-- 6. 外部リンク＆戻るコマンド -->
+        <div class="dq-window gold-window">
+          <div class="dq-title-plate">◆ アクション</div>
+          <div class="dq-command-list">
+            <a href="${this.escapeHtml(effectiveMapUrl)}" target="_blank" rel="noopener noreferrer" class="dq-cmd-btn cmd-accent">
+              <span class="cmd-text">Googleマップで酒場へ行く</span>
+              <span class="cmd-count">MAP</span>
+            </a>
+            ${validInstaUrl ? `
+              <a href="${this.escapeHtml(validInstaUrl)}" target="_blank" rel="noopener noreferrer" class="dq-cmd-btn">
+                <span class="cmd-text">酒場のInstagramを開く</span>
+                <span class="cmd-count">SNS</span>
+              </a>
+            ` : ''}
+            <button type="button" class="dq-cmd-btn cmd-back" id="btn-detail-back">
+              <span class="cmd-text">酒場一覧へもどる</span>
+            </button>
+          </div>
+        </div>
 
-          return `
-            <div class="rpg-window">
-              <div style="display:flex; flex-direction:column; gap:8px;">
-                <a href="${effectiveMapUrl}" target="_blank" rel="noopener noreferrer" class="external-link-btn">
-                  <span>📍 Googleマップで酒場へ行く</span>
-                </a>
-                ${validInstaUrl ? `
-                  <a href="${validInstaUrl}" target="_blank" rel="noopener noreferrer" class="external-link-btn" style="background: linear-gradient(180deg, #801848 0%, #380820 100%);">
-                    <span>📷 酒場のInstagramを開く</span>
-                  </a>
-                ` : ''}
-              </div>
-            </div>
-          `;
-        })()}
-
+        ${this.getFooterVersionHTML()}
       </div>
     `;
 
-    container.querySelectorAll('.external-link-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        this.playSelectSE();
-      });
+    container.querySelectorAll('.dq-cmd-btn').forEach(btn => {
+      btn.addEventListener('mouseenter', () => this.playCursorSE());
+      if (btn.id === 'btn-detail-back') {
+        btn.addEventListener('click', () => {
+          this.goBack();
+        });
+      } else {
+        btn.addEventListener('click', () => {
+          this.playSelectSE();
+        });
+      }
     });
   }
 }
