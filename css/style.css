@@ -2910,49 +2910,77 @@ body {
 }
 
 /* ==========================================================================
-   👑 黄金の勇者称号プレート スタイル (高輝度・高視認性・主役デザイン)
+   👑 勇者ステータス＆レベルアップ バッジカラー連動スタイル
    ========================================================================== */
 
-/* レベルアップダイアログ用 称号プレート */
-.dq-status-title-badge {
-  background: #000000;
-  border: 2px solid #ffd700;
+/* 勇者アバター枠（バッジカラー連動） */
+.dq-hero-avatar {
+  width: 42px;
+  height: 42px;
+  border: 2px solid var(--hero-color, var(--border-gold));
   border-radius: 6px;
-  padding: 4px 10px;
-  box-shadow: 0 0 12px rgba(255, 215, 0, 0.45), inset 0 0 8px rgba(255, 215, 0, 0.2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-width: 0;
-  box-sizing: border-box;
-  position: relative;
-  overflow: hidden;
+  object-fit: cover;
+  background: #000000;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px var(--hero-glow, rgba(247, 208, 112, 0.35));
 }
 
-/* 王冠アイコン */
-.royal-crown-icon {
-  color: #ffd700;
-  font-size: 15px;
-  filter: drop-shadow(0 0 5px rgba(255, 215, 0, 0.9));
+/* 勇者Lvバッジ（バッジカラー連動） */
+.dq-hero-lv-badge {
+  font-size: 13px;
+  font-weight: bold;
+  padding: 3px 10px;
+  border-radius: 4px;
+  background: #000000;
+  color: var(--hero-color, var(--text-yellow));
+  border: 1.5px solid var(--hero-color, var(--border-gold));
+  box-shadow: 0 0 8px var(--hero-glow, rgba(247, 208, 112, 0.3));
+  text-shadow: 0 0 6px var(--hero-glow, rgba(247, 208, 112, 0.4));
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
-/* レベルアップダイアログ 称号テキスト */
-.royal-title-text {
+/* 称号カラープレート（冒険の書・レベルアップモーダル共通） */
+.dq-hero-title-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #000000;
+  border: 1.5px solid var(--hero-color, var(--border-gold));
+  border-radius: 6px;
+  padding: 4px 12px;
+  color: var(--hero-color, var(--text-yellow));
   font-family: var(--font-pixel);
   font-size: 14.5px;
-  font-weight: 900;
-  color: #ffd700;
-  letter-spacing: 0.8px;
-  line-height: 1.3;
+  font-weight: bold;
+  line-height: 1.35;
+  letter-spacing: 0.5px;
+  box-shadow: 0 0 10px var(--hero-glow, rgba(247, 208, 112, 0.38)), inset 0 0 8px var(--hero-glow-inner, rgba(247, 208, 112, 0.18));
+  text-shadow: 0 0 8px var(--hero-glow, rgba(247, 208, 112, 0.5)), 1px 1px 0 #000;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.dq-hero-title-pill.is-levelup {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 6px 12px;
+  margin-bottom: 10px;
+  font-size: 14.5px;
+  border-width: 2px;
+}
+
+.dq-hero-title-pill .title-pill-text {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: 0 0 10px rgba(255, 215, 0, 0.8), 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
 }
 
 /* 表面をキラリと走るシマー光彩エフェクト */
+.dq-hero-title-pill::after,
 .dq-status-title-badge::after,
 .hero-royal-title-card::after {
   content: '';
@@ -2961,7 +2989,7 @@ body {
   left: -60%;
   width: 40%;
   height: 200%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
   transform: rotate(25deg);
   animation: shimmerLight 3.5s infinite;
   pointer-events: none;
@@ -2971,38 +2999,6 @@ body {
   0% { left: -60%; }
   30% { left: 140%; }
   100% { left: 140%; }
-}
-
-/* 冒険の書用 特大ゴールド称号カード（ステータスの主役） */
-.hero-royal-title-card {
-  position: relative;
-  background: #000000;
-  border: 2px solid #ffd700;
-  border-radius: 8px;
-  padding: 10px 14px;
-  box-shadow: 0 0 16px rgba(255, 215, 0, 0.5), inset 0 0 12px rgba(255, 215, 0, 0.25);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  box-sizing: border-box;
-}
-
-.hero-royal-title-text {
-  font-family: var(--font-pixel);
-  font-size: 16.5px;
-  font-weight: 900;
-  letter-spacing: 1.2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: center;
-  color: #ffd700;
-  text-shadow: 0 0 12px rgba(255, 215, 0, 0.85), 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
 }
 
 /* メッセージウィンドウ・コンテナ */

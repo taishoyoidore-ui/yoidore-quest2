@@ -267,7 +267,7 @@ class YoidoreAdminApp {
   }
 
   applyVersionBadges() {
-    const versionStr = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.15.01';
+    const versionStr = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.15.02';
     document.querySelectorAll('.app-version-text').forEach(el => {
       el.textContent = versionStr;
     });

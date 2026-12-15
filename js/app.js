@@ -309,6 +309,24 @@ class YoidoreQuestApp {
       .replace(/'/g, '&#039;');
   }
 
+  // バッジカラー（HEX）の安全な正規化とRGBA変換ヘルパー
+  normalizeBadgeColor(color, fallback = '#facc15') {
+    const raw = String(color || '').trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw;
+    if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
+      return '#' + raw[1] + raw[1] + raw[2] + raw[2] + raw[3] + raw[3];
+    }
+    return fallback;
+  }
+
+  hexToRgba(hex, alpha = 0.4) {
+    const clean = this.normalizeBadgeColor(hex, '#facc15').slice(1);
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
   // 日付フォーマット補助 (例: 2026-08-01 -> 2026年8月1日(土))
   formatDateWithDay(dStr) {
     if (!dStr) return '';
@@ -1225,9 +1243,9 @@ class YoidoreQuestApp {
     }, 25);
   }
 
-  // アプリ共通フッターバージョン表示HTML
+    // アプリ共通フッターバージョン表示HTML
   getFooterVersionHTML() {
-    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.15.01';
+    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.15.02';
     return `
       <div class="app-footer-version">
         <div>大正酔いどれクエスト 公式ガイド</div>
@@ -1314,21 +1332,21 @@ class YoidoreQuestApp {
 
     // 開催ステータスに応じた動的メッセージ設定（3行固定枠に収まる文字数に最適化）
     const statusInfo = currentSeason.statusInfo;
-    let topMessage = '＊「大正酔いどれクエストへ ようこそ！\n　コマンドを えらんで 冒険をはじめよう！';
+    let topMessage = '大正酔いどれクエストへ ようこそ！\nコマンドを えらんで 冒険をはじめよう！';
 
     if (statusInfo) {
       if (statusInfo.isBeforeEvent) {
         const startShort = currentSeason.start_date ? this.formatShortDateWithDay(currentSeason.start_date) : '';
         const daysUntilText = (statusInfo.daysUntilEventStart !== undefined) ? `（あと${statusInfo.daysUntilEventStart}日）` : '';
-        topMessage = `＊「【開催準備中】${startShort}開幕！${daysUntilText}\n　コマンドから 酒場を予習しよう！`;
+        topMessage = `【開催準備中】${startShort}開幕！${daysUntilText}\nコマンドから 酒場を予習しよう！`;
       } else if (statusInfo.isEventActive) {
         const daysLeftText = (statusInfo.daysLeftEvent !== undefined) ? `（残り${statusInfo.daysLeftEvent}日）` : '';
-        topMessage = `＊「ただいま イベント開催中！${daysLeftText}\n　コマンドから 酒場をさがそう！`;
+        topMessage = `ただいま イベント開催中！${daysLeftText}\nコマンドから 酒場をさがそう！`;
       } else if (statusInfo.isCouponUsable) {
         const couponEndStr = currentSeason.coupon_valid_until ? `（${this.formatShortDateWithDay(currentSeason.coupon_valid_until)}まで）` : '';
-        topMessage = `＊「【クーポン利用期間】${couponEndStr}\n　コマンドから 対象酒場をさがそう！`;
+        topMessage = `【クーポン利用期間】${couponEndStr}\nコマンドから 対象酒場をさがそう！`;
       } else if (statusInfo.isExpired) {
-        topMessage = '＊「今期のイベントは 終了しました。\n　ご参加 ありがとうございました！';
+        topMessage = '今期のイベントは 終了しました。\nご参加 ありがとうございました！';
       }
     }
 
@@ -1815,7 +1833,10 @@ class YoidoreQuestApp {
     const matchedHero = this.getHeroTitleForTierCount(unlockedTiers);
     const heroTitle = matchedHero.title || '';
     const heroLv = matchedHero.level || 1;
-    const heroColor = matchedHero.badge_color || '#facc15';
+    const safeHeroColor = this.normalizeBadgeColor(matchedHero.badge_color, '#facc15');
+    const heroGlow = this.hexToRgba(safeHeroColor, 0.42);
+    const heroGlowInner = this.hexToRgba(safeHeroColor, 0.18);
+    const heroStyleVars = `--hero-color:${safeHeroColor}; --hero-glow:${heroGlow}; --hero-glow-inner:${heroGlowInner};`;
     const heroDesc = matchedHero.description || '';
 
     const info = activeSeason?.statusInfo;
@@ -1837,23 +1858,23 @@ class YoidoreQuestApp {
     const hasAllUsedCoupons = hasAnyCouponTier && availableCoupons.length === 0;
 
     if (isExpired) {
-      this.typeMessage('＊「イベント期間は 終了しました。\n　これまでの 冒険の記録を確認できます。');
+      this.typeMessage('イベント期間は 終了しました。\nこれまでの 冒険の記録を確認できます。');
     } else if (info?.isBeforeEvent) {
       const startShort = activeSeason?.start_date ? this.formatShortDateWithDay(activeSeason.start_date) : '開催日';
-      this.typeMessage(`＊「【開催準備中】${startShort}スタート！\n　酒場を巡って サインを集めよう！`);
+      this.typeMessage(`【開催準備中】${startShort}スタート！\n酒場を巡って サインを集めよう！`);
     } else if (!isCouponUsable && couponStartDateStr) {
       const startShort = this.formatShortDateWithDay(couponStartDateStr);
       if (unlockedTierCount > 0) {
-        this.typeMessage(`＊「特典解放済み！クーポンの利用は\n　${startShort} からスタートです！`);
+        this.typeMessage(`特典解放済み！クーポンの利用は\n${startShort} からスタートです！`);
       } else {
-        this.typeMessage(`＊「サインを集めて 特典を解放しよう！\n　クーポンは ${startShort} から使えます！`);
+        this.typeMessage(`サインを集めて 特典を解放しよう！\nクーポンは ${startShort} から使えます！`);
       }
     } else if (hasAvailableCoupons) {
-      this.typeMessage('＊「酒場クーポンが つかえるぞ！\n　達成ランクを えらんで お店で使おう！');
+      this.typeMessage('酒場クーポンが つかえるぞ！\n達成ランクを えらんで お店で使おう！');
     } else if (hasAllUsedCoupons) {
-      this.typeMessage('＊「クーポンは すべて利用済みです！\n　ひきつづき 酒場巡りを楽しもう！');
+      this.typeMessage('クーポンは すべて利用済みです！\nひきつづき 酒場巡りを楽しもう！');
     } else {
-      this.typeMessage('＊「サインが集まったら 運営店へ！\n　達成QR読取で 特典が解放されるぞ！');
+      this.typeMessage('サインが集まったら 運営店へ！\n達成QR読取で 特典が解放されるぞ！');
     }
 
     // 特典・クーポン統合カードのレンダリング
@@ -2032,20 +2053,24 @@ class YoidoreQuestApp {
     container.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:18px; margin-top: 10px;">
         <!-- 1. 勇者ステータスウィンドウ -->
-        <div class="dq-window gold-window">
+        <div class="dq-window gold-window" style="${heroStyleVars}">
           <div class="dq-title-plate">◆ 勇者ステータス</div>
           <div class="store-card-header" style="align-items: center;">
             <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-              <img src="${this.escapeHtml(user.pictureUrl || 'assets/banner.png')}" alt="Avatar" onerror="this.src='assets/banner.png';" style="width:42px; height:42px; border:2px solid var(--border-gold); border-radius:6px; object-fit:cover; background:#000; flex-shrink:0;">
+              <img src="${this.escapeHtml(user.pictureUrl || 'assets/banner.png')}" alt="Avatar" class="dq-hero-avatar" onerror="this.src='assets/banner.png';">
               <div class="store-card-title" style="font-size:17px;">${this.escapeHtml(user.displayName || '酔いどれ勇者')}</div>
             </div>
-            <span class="tag tag-gold" style="font-size:13px; padding:3px 10px; flex-shrink:0;">Lv.${this.escapeHtml(String(heroLv))}</span>
+            <span class="dq-hero-lv-badge">Lv.${this.escapeHtml(String(heroLv))}</span>
           </div>
 
           <table class="dq-info-table">
             <tr>
-              <th>称号</th>
-              <td><strong style="color:var(--text-yellow); font-size:15px;">${heroTitle ? `👑 ${this.escapeHtml(heroTitle)}` : '<span style="color:var(--text-dim); font-weight:normal;">（称号未獲得）</span>'}</strong></td>
+              <th style="vertical-align: middle;">称号</th>
+              <td style="vertical-align: middle;">
+                ${heroTitle
+                  ? `<span class="dq-hero-title-pill"><span class="title-pill-icon">👑</span><span class="title-pill-text">${this.escapeHtml(heroTitle)}</span></span>`
+                  : `<span style="color:${safeHeroColor}; font-weight:normal;">（称号未獲得）</span>`}
+              </td>
             </tr>
             <tr>
               <th>クーポン</th>
@@ -2675,12 +2700,12 @@ class YoidoreQuestApp {
 
     const lines = isCoupon
       ? [
-          { text: `＊「${userName}は 酒場クーポンを つかった！`, cls: 'highlight' },
-          { text: `＊「【${info.targetName}】での クーポン利用が 完了しました！`, cls: 'tier' }
+          { text: `${userName}は 酒場クーポンを つかった！`, cls: 'highlight' },
+          { text: `【${info.targetName}】での クーポン利用が 完了しました！`, cls: 'tier' }
         ]
       : [
-          { text: `＊「${userName}は 『${info.targetName}』を うけとった！`, cls: 'highlight' },
-          { text: `＊「【${info.title}】の 引き換えが 完了しました！`, cls: 'tier' }
+          { text: `${userName}は 『${info.targetName}』を うけとった！`, cls: 'highlight' },
+          { text: `【${info.title}】の 引き換えが 完了しました！`, cls: 'tier' }
         ];
 
     overlay.innerHTML = `
@@ -2766,8 +2791,8 @@ class YoidoreQuestApp {
         this.playSelectSE();
         overlay.remove();
         const rawTarget = String(info.targetName || '');
-        const shortTarget = rawTarget.length > 14 ? rawTarget.slice(0, 13) + '…' : rawTarget;
-        this.typeMessage(`＊「【${shortTarget}】の 記録を\n　冒険の書に かきこんだ！`, true);
+        const shortTarget = rawTarget.length > 16 ? rawTarget.slice(0, 15) + '…' : rawTarget;
+        this.typeMessage(`【${shortTarget}】の 記録を\n冒険の書に かきこんだ！`, true);
       });
     }
 
@@ -2874,7 +2899,7 @@ class YoidoreQuestApp {
         </div>
 
         <div id="qr-scanner-status-text" style="font-size:13px; color:#ffffff; margin-bottom:10px; min-height:18px;">
-          ＊「カメラを起動中...
+          カメラを起動中...
         </div>
 
         ${testControlsHtml}
@@ -2970,7 +2995,7 @@ class YoidoreQuestApp {
     const initScanner = async () => {
       const statusEl = document.getElementById('qr-scanner-status-text');
       if (typeof Html5Qrcode === 'undefined') {
-        if (statusEl) statusEl.textContent = '＊「スキャナーライブラリをロードできませんでした';
+        if (statusEl) statusEl.textContent = 'スキャナーライブラリをロードできませんでした';
         return;
       }
 
@@ -3009,7 +3034,7 @@ class YoidoreQuestApp {
           () => {} // フレーム毎のエラーは無視
         );
 
-        if (statusEl) statusEl.textContent = '＊「QRコードを スキャンしています...';
+        if (statusEl) statusEl.textContent = 'QRコードを スキャンしています...';
       } catch (err) {
         console.warn('カメラ起動エラー:', err);
         if (statusEl) {
@@ -3098,7 +3123,7 @@ class YoidoreQuestApp {
         </div>
 
         <div style="font-size:13px; color:#ffffff; margin-bottom:14px;">
-          ＊「目の前に 宝箱が あらわれた！
+          目の前に 宝箱が あらわれた！
         </div>
 
         <div class="dq-command-list">
@@ -3175,14 +3200,28 @@ class YoidoreQuestApp {
     const unlockedTiers = rewardTiers.filter(t => userCoupons.some(c => Number(c.reward_tier_id) === Number(t.id) || (t.reward_type === 'goods' && (c.goods_name === t.goods_name || c.goods_name === t.title))));
     const heroData = this.getHeroTitleForTierCount(unlockedTiers);
 
-    // メッセージテキスト配列の構築（称号は「手に入れた」、達成特典は「受け取った」に統一）
+    const newlyClaimedTitleTier = [...(claimedTiers || [])].reverse().find(t => t.hero_title && typeof t.hero_title === 'string' && t.hero_title.trim() !== '');
+    const latestClaimedTier = (claimedTiers && claimedTiers.length > 0) ? claimedTiers[claimedTiers.length - 1] : null;
+    const activeBadgeColor = this.normalizeBadgeColor(
+      newlyClaimedTitleTier?.badge_color || latestClaimedTier?.badge_color || heroData.badge_color,
+      '#facc15'
+    );
+    const activeGlow = this.hexToRgba(activeBadgeColor, 0.45);
+    const activeGlowInner = this.hexToRgba(activeBadgeColor, 0.2);
+    const modalStyleVars = `--hero-color:${activeBadgeColor}; --hero-glow:${activeGlow}; --hero-glow-inner:${activeGlowInner};`;
+
+    // メッセージテキスト配列の構築（称号は「手に入れた」＋バッジカラー強調、達成特典は「受け取った」に統一）
     const lines = [
-      { text: `＊「${displayName} は レベルが ${heroData.level} に あがった！`, cls: 'highlight' }
+      { text: `${displayName} は レベルが ${heroData.level} に あがった！`, cls: 'highlight' }
     ];
 
-    const newlyClaimedTitleTier = [...(claimedTiers || [])].reverse().find(t => t.hero_title && typeof t.hero_title === 'string' && t.hero_title.trim() !== '');
     if (newlyClaimedTitleTier) {
-      lines.push({ text: `＊「称号 【${newlyClaimedTitleTier.hero_title.trim()}】 を 手に入れた！`, cls: 'highlight' });
+      const titleColor = this.normalizeBadgeColor(newlyClaimedTitleTier.badge_color || activeBadgeColor, '#facc15');
+      lines.push({
+        text: `称号 【${newlyClaimedTitleTier.hero_title.trim()}】 を 手に入れた！`,
+        cls: 'highlight',
+        color: titleColor
+      });
     }
 
     if (claimedTiers && claimedTiers.length > 0) {
@@ -3191,7 +3230,7 @@ class YoidoreQuestApp {
         const name = isGoods ? `『${t.goods_name || t.title}』` : `酒場クーポン ${t.selectable_count ?? 0}軒分`;
         const reqPrefix = (t.is_all_stores || /全店|全軒|全件/.test(t.title || '')) ? '全軒達成' : `${t.required_visits}軒達成`;
         lines.push({
-          text: `＊「${reqPrefix}: ${name} を 受け取った！`,
+          text: `${reqPrefix}: ${name} を 受け取った！`,
           cls: 'tier'
         });
       });
@@ -3199,28 +3238,35 @@ class YoidoreQuestApp {
 
     if (totalAddedSlots > 0) {
       lines.push({
-        text: `＊「酒場クーポンが 合計 +${totalAddedSlots}軒分 ふえた！`,
+        text: `酒場クーポンが 合計 +${totalAddedSlots}軒分 ふえた！`,
         cls: 'bonus'
       });
     }
 
     overlay.innerHTML = `
       <canvas id="milestone-confetti-canvas" style="position:fixed; top:0; left:0; width:100vw; height:100vh; pointer-events:none; z-index:20005;"></canvas>
-      <div class="dq-window gold-window" id="levelup-modal-window" style="max-width:400px; width:94%; text-align:center;">
+      <div class="dq-window gold-window" id="levelup-modal-window" style="max-width:400px; width:94%; text-align:center; ${modalStyleVars} box-shadow: 0 0 24px ${activeGlow}, 0 8px 24px rgba(0, 0, 0, 0.85);">
         <div class="dq-title-plate">◆ レベルアップ＆お宝ゲット</div>
 
-        <!-- ドラクエ風ステータスヘッダー（左右両端接合の二重線） -->
-        <div class="store-card-header" style="align-items:center;">
+        <!-- ドラクエ風ステータスヘッダー（左右両端接合の二重線・バッジカラー連動） -->
+        <div class="store-card-header" style="align-items:center; margin-bottom:10px;">
           <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-            <img src="${this.escapeHtml(avatarUrl)}" alt="${displayName}" onerror="this.src='assets/banner.png';" style="width:42px; height:42px; border:2px solid var(--border-gold); border-radius:6px; object-fit:cover; background:#000; flex-shrink:0;">
+            <img src="${this.escapeHtml(avatarUrl)}" alt="${displayName}" class="dq-hero-avatar" onerror="this.src='assets/banner.png';">
             <div class="store-card-title" style="font-size:16px; text-align:left;">${displayName}</div>
           </div>
-          <span class="tag tag-gold" style="font-size:13px; padding:3px 10px; flex-shrink:0;">Lv.${this.escapeHtml(String(heroData.level))}</span>
+          <span class="dq-hero-lv-badge">Lv.${this.escapeHtml(String(heroData.level))}</span>
         </div>
 
-        <div style="font-size:13px; color:var(--text-yellow); font-weight:bold; margin-bottom:10px; text-align:left;">
-          称号：${heroData.title ? `👑 ${this.escapeHtml(heroData.title)}` : '（称号なし）'}
-        </div>
+        ${heroData.title ? `
+          <div class="dq-hero-title-pill is-levelup">
+            <span class="title-pill-icon">👑</span>
+            <span class="title-pill-text">称号：${this.escapeHtml(heroData.title)}</span>
+          </div>
+        ` : `
+          <div style="font-size:13px; color:var(--text-dim); margin-bottom:10px; text-align:left;">
+            称号：（称号なし）
+          </div>
+        `}
 
         <!-- ドラクエ風メッセージログボックス -->
         <div id="dq-levelup-msg-box" class="dq-message-box"></div>
@@ -3245,13 +3291,19 @@ class YoidoreQuestApp {
     let typeTimer = null;
     let isFinished = false;
 
+    const getLineStyleAttr = (l) => {
+      if (!l || !l.color) return '';
+      const glow = this.hexToRgba(l.color, 0.55);
+      return ` style="color:${l.color}; font-weight:bold; text-shadow:0 0 8px ${glow}, 1px 1px 0 #000;"`;
+    };
+
     // 一括全文表示（スキップ）関数
     const renderFullText = () => {
       if (isFinished) return;
       if (typeTimer) clearTimeout(typeTimer);
       isFinished = true;
       if (msgBox) {
-        msgBox.innerHTML = lines.map(l => `<div class="dq-message-line ${l.cls}">${this.escapeHtml(l.text)}</div>`).join('');
+        msgBox.innerHTML = lines.map(l => `<div class="dq-message-line ${l.cls}"${getLineStyleAttr(l)}>${this.escapeHtml(l.text)}</div>`).join('');
         msgBox.scrollTop = msgBox.scrollHeight;
       }
     };
@@ -3268,6 +3320,11 @@ class YoidoreQuestApp {
       if (charIdx === 0) {
         currentLineEl = document.createElement('div');
         currentLineEl.className = `dq-message-line ${line.cls}`;
+        if (line.color) {
+          currentLineEl.style.color = line.color;
+          currentLineEl.style.fontWeight = 'bold';
+          currentLineEl.style.textShadow = `0 0 8px ${this.hexToRgba(line.color, 0.55)}, 1px 1px 0 #000`;
+        }
         msgBox.appendChild(currentLineEl);
       }
 
@@ -3320,17 +3377,17 @@ class YoidoreQuestApp {
       });
     }
 
-    // レベルアップファンファーレSE再生 & 打ち上げ花火パーティクル生成
+    // レベルアップファンファーレSE再生 & 打ち上げ花火パーティクル生成（達成ランクのバッジカラー連動）
     this.playLevelUpSE();
     setTimeout(() => {
-      this._milestoneFireworksCleanup = this.launchLevelUpFireworks('milestone-confetti-canvas');
+      this._milestoneFireworksCleanup = this.launchLevelUpFireworks('milestone-confetti-canvas', activeBadgeColor);
     }, 100);
   }
 
   /* ------------------------------------------------------------------------
    * 🎆 レベルアップ祝賀 打ち上げ花火＆祝彩スパーク エフェクト (HTML5 Canvas)
    * ------------------------------------------------------------------------ */
-  launchLevelUpFireworks(canvasId = 'milestone-confetti-canvas') {
+  launchLevelUpFireworks(canvasId = 'milestone-confetti-canvas', themeColor = null) {
     const canvas = document.getElementById(canvasId);
     if (!canvas) return null;
 
@@ -3357,7 +3414,7 @@ class YoidoreQuestApp {
     resize();
     window.addEventListener('resize', resize);
 
-    // 祝宴カラーパレット（金・紅・紫・空・緑・橙・純白）
+    // 祝宴カラーパレット（金・紅・紫・空・緑・橙・純白＋達成ランクテーマカラー）
     const PALETTES = [
       ['#ffd700', '#ffeb3b', '#fff59d', '#ffffff'], // ゴールドラッシュ
       ['#ff3366', '#ff758c', '#ff8da1', '#ffffff'], // ルビークリムゾン
@@ -3366,6 +3423,12 @@ class YoidoreQuestApp {
       ['#00ff88', '#69f0ae', '#b9f6ca', '#ffffff'], // エメラルドスター
       ['#ff9100', '#ffab40', '#ffe082', '#ffffff']  // トパーズオレンジ
     ];
+    const themePalette = themeColor
+      ? [this.normalizeBadgeColor(themeColor), '#ffffff', '#ffd700', this.normalizeBadgeColor(themeColor)]
+      : null;
+    if (themePalette) {
+      PALETTES.unshift(themePalette);
+    }
 
     const rockets = [];
     const particles = [];
@@ -3600,8 +3663,8 @@ class YoidoreQuestApp {
           <div class="store-card-title" style="font-size:16px;">獲得済みです</div>
         </div>
         <div class="dq-message-box" style="height:auto; min-height:76px; max-height:none; margin-bottom:12px;">
-          <div class="dq-message-line highlight">＊「【${this.escapeHtml(tierTitle)}】は すでに 獲得済みです！</div>
-          <div class="dq-message-line">＊「クーポンや特典は 冒険の書から つかえます。</div>
+          <div class="dq-message-line highlight">【${this.escapeHtml(tierTitle)}】は すでに 獲得済みです！</div>
+          <div class="dq-message-line">クーポンや特典は 冒険の書から つかえます。</div>
         </div>
         <button type="button" id="btn-already-claimed-close" class="dq-cancel-btn">◀ 冒険の書へもどる</button>
       </div>
@@ -3657,24 +3720,24 @@ class YoidoreQuestApp {
 
     if (this.filters.organizer && activeConds.length === 1) {
       if (filtered.length === 0) {
-        this.typeMessage('＊「条件に一致する 運営店が\n　みつかりませんでした。');
+        this.typeMessage('条件に一致する 運営店が\nみつかりませんでした。');
       } else {
-        this.typeMessage(`＊「達成QR・グッズ交換ができる\n　運営店が ${filtered.length}軒 みつかった！`);
+        this.typeMessage(`達成QR・グッズ交換ができる\n運営店が ${filtered.length}軒 みつかった！`);
       }
     } else if (this.filters.openToday && info?.isBeforeEvent) {
-      this.typeMessage('＊「【開催準備中】イベント開始前のため\n　現在対応中の酒場は ありません。');
+      this.typeMessage('【開催準備中】イベント開始前のため\n現在対応中の酒場は ありません。');
     } else if (this.filters.openToday && info?.isExpired) {
-      this.typeMessage('＊「イベントとクーポンの利用期間は\n　すべて終了いたしました。');
+      this.typeMessage('イベントとクーポンの利用期間は\nすべて終了いたしました。');
     } else if (activeConds.length > 0) {
       const rawCond = activeConds.join('・');
-      const shortCond = rawCond.length > 14 ? rawCond.slice(0, 13) + '…' : rawCond;
+      const shortCond = rawCond.length > 16 ? rawCond.slice(0, 15) + '…' : rawCond;
       if (filtered.length === 0) {
-        this.typeMessage(`＊「【${shortCond}】に一致する\n　酒場は みつかりませんでした。`);
+        this.typeMessage(`【${shortCond}】に一致する\n酒場は みつかりませんでした。`);
       } else {
-        this.typeMessage(`＊「【${shortCond}】の酒場が\n　${filtered.length}軒 みつかったぞ！`);
+        this.typeMessage(`【${shortCond}】の酒場が\n${filtered.length}軒 みつかったぞ！`);
       }
     } else {
-      this.typeMessage(`＊「大正区の酒場が 全${filtered.length}軒 集結！\n　気になる酒場を タップして調べよう！`);
+      this.typeMessage(`大正区の酒場が 全${filtered.length}軒 集結！\n気になる酒場を タップして調べよう！`);
     }
 
     const cardsHtml = filtered.length > 0 ? filtered.map(store => {
@@ -3808,12 +3871,12 @@ class YoidoreQuestApp {
     const activeSeason = window.questApi?.currentSeason;
 
     const rawStoreName = String(store.name || '');
-    const shortStoreName = rawStoreName.length > 14 ? rawStoreName.slice(0, 13) + '…' : rawStoreName;
+    const shortStoreName = rawStoreName.length > 16 ? rawStoreName.slice(0, 15) + '…' : rawStoreName;
 
     if (store.isOrganizer) {
-      this.typeMessage(`＊「【${shortStoreName}】は 運営店です！\n　QR読取・グッズ交換ができるぞ！`);
+      this.typeMessage(`【${shortStoreName}】は 運営店です！\nQR読取・グッズ交換ができるぞ！`);
     } else {
-      this.typeMessage(`＊「【${shortStoreName}】の 詳細です。\n　時間やセット内容を たしかめよう！`);
+      this.typeMessage(`【${shortStoreName}】の 詳細です。\n時間やセット内容を たしかめよう！`);
     }
 
     const conditions = store.conditions || {
