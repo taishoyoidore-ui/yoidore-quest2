@@ -428,19 +428,29 @@ body {
   padding: 12px 12px 0 12px;
 }
 
-/* メッセージウィンドウ（スマホ版ドラクエのセリフ枠） */
+/* メッセージウィンドウ（スマホ版ドラクエのセリフ枠：3行固定でレイアウトシフトを完全防止） */
 .message-window {
   background: linear-gradient(180deg, #0b132b 0%, #050814 100%);
   border: 3px double var(--border-white);
   border-radius: 8px;
   padding: 10px 14px 14px 14px;
   margin: 12px 12px 0 12px;
-  min-height: 66px;
+  height: 104px;
+  min-height: 104px;
+  max-height: 104px;
+  overflow: hidden;
   font-size: 15px;
   line-height: 1.6;
   position: relative;
   color: var(--text-white);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+}
+
+#rpg-message-text {
+  white-space: pre-line;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  padding-right: 12px;
 }
 
 .message-window::after {
@@ -3000,16 +3010,19 @@ body {
   margin-bottom: 8px;
 }
 
-/* ドラクエ風メッセージログボックス（拡大・白文字・スクロール対応） */
+/* ドラクエ風メッセージログボックス（QR読取レベルアップ演出用：高さ固定・上下スクロール読み返し対応） */
 .dq-message-box {
   background: #000000;
   border: 3px double #ffffff;
   border-radius: 6px;
   padding: 12px 14px;
-  min-height: 180px;
-  max-height: 230px;
+  height: 190px;
+  min-height: 190px;
+  max-height: 190px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   text-align: left;
   font-family: var(--font-pixel);
   font-size: 13.5px;
@@ -3024,8 +3037,13 @@ body {
   width: 6px;
 }
 
+.dq-message-box::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 3px;
+}
+
 .dq-message-box::-webkit-scrollbar-thumb {
-  background: #475569;
+  background: rgba(247, 208, 112, 0.55);
   border-radius: 3px;
 }
 

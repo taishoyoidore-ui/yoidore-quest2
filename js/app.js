@@ -492,7 +492,6 @@ class YoidoreQuestApp {
           if (syncLoader) syncLoader.style.display = 'none';
           if (startOverlay) startOverlay.style.display = 'none';
           if (gateOverlay) gateOverlay.style.display = 'flex';
-          this.typeMessage('⚠️ 公式LINEの友だち登録（ブロック解除）が必要です。');
           return;
         }
         
@@ -1136,6 +1135,10 @@ class YoidoreQuestApp {
       this.lastStoresScrollY = window.scrollY || window.pageYOffset || (document.documentElement ? document.documentElement.scrollTop : 0) || 0;
     }
 
+    if (this.currentView !== view || (extraData && extraData.store)) {
+      this._currentTypedMessage = null;
+    }
+
     this.currentView = view;
     if (extraData && extraData.store) {
       this.selectedStore = extraData.store;
@@ -1189,10 +1192,18 @@ class YoidoreQuestApp {
     }
   }
 
-  // メッセージウィンドウのタイピング演出
-  typeMessage(text) {
+  // メッセージウィンドウのタイピング演出（3行固定・同一メッセージ再タイピング抑止対応）
+  typeMessage(text, force = false) {
+    if (this._suppressNextTypeMessage) {
+      this._suppressNextTypeMessage = false;
+      return;
+    }
     const msgEl = document.getElementById('rpg-message-text');
     if (!msgEl) return;
+    if (!force && this._currentTypedMessage === text) {
+      return;
+    }
+    this._currentTypedMessage = text;
     msgEl.textContent = '';
     let i = 0;
     
@@ -1216,7 +1227,7 @@ class YoidoreQuestApp {
 
   // アプリ共通フッターバージョン表示HTML
   getFooterVersionHTML() {
-    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.14.06';
+    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.15.01';
     return `
       <div class="app-footer-version">
         <div>大正酔いどれクエスト 公式ガイド</div>
@@ -1251,18 +1262,6 @@ class YoidoreQuestApp {
         break;
       case 'quest-book':
         this.renderQuestBookView(container);
-        break;
-      case 'area':
-        this.renderAreaView(container);
-        break;
-      case 'category':
-        this.renderCategoryView(container);
-        break;
-      case 'style':
-        this.renderStyleView(container);
-        break;
-      case 'type':
-        this.renderTypeView(container);
         break;
       case 'stores':
         this.renderStoresView(container);
@@ -1313,25 +1312,23 @@ class YoidoreQuestApp {
     const guideSteps = (currentSeason.guide_steps && Array.isArray(currentSeason.guide_steps) && currentSeason.guide_steps.length > 0) ? currentSeason.guide_steps : [];
     const rulesNotes = currentSeason.rules_notes || '';
 
-    // 開催ステータスに応じた動的メッセージ設定
+    // 開催ステータスに応じた動的メッセージ設定（3行固定枠に収まる文字数に最適化）
     const statusInfo = currentSeason.statusInfo;
     let topMessage = '＊「大正酔いどれクエストへ ようこそ！\n　コマンドを えらんで 冒険をはじめよう！';
 
     if (statusInfo) {
-      const seasonTitle = currentSeason.name ? `【${currentSeason.name}】` : 'イベント';
       if (statusInfo.isBeforeEvent) {
-        const startFormatted = currentSeason.start_date ? this.formatDateWithDay(currentSeason.start_date) : '';
-        const daysUntilText = (statusInfo.daysUntilEventStart !== undefined) ? `（開幕まであと${statusInfo.daysUntilEventStart}日）` : '';
-        topMessage = `＊「【開催準備中】${seasonTitle}は ${startFormatted} からスタート！${daysUntilText}\n　コマンドを えらんで 酒場を予習しよう！`;
+        const startShort = currentSeason.start_date ? this.formatShortDateWithDay(currentSeason.start_date) : '';
+        const daysUntilText = (statusInfo.daysUntilEventStart !== undefined) ? `（あと${statusInfo.daysUntilEventStart}日）` : '';
+        topMessage = `＊「【開催準備中】${startShort}開幕！${daysUntilText}\n　コマンドから 酒場を予習しよう！`;
       } else if (statusInfo.isEventActive) {
-        const activeTitle = currentSeason.name ? `【${currentSeason.name} 開催中！】` : '【イベント開催中！】';
         const daysLeftText = (statusInfo.daysLeftEvent !== undefined) ? `（残り${statusInfo.daysLeftEvent}日）` : '';
-        topMessage = `＊「${activeTitle}${daysLeftText}\n　コマンドを えらんで 酒場をさがそう！`;
+        topMessage = `＊「ただいま イベント開催中！${daysLeftText}\n　コマンドから 酒場をさがそう！`;
       } else if (statusInfo.isCouponUsable) {
-        const couponEndStr = currentSeason.coupon_valid_until ? `利用期限は${this.formatShortDateWithDay(currentSeason.coupon_valid_until)}まで！` : '';
-        topMessage = `＊「【酒場クーポン利用期間中】${couponEndStr}\n　コマンドを えらんで 酒場をさがそう！`;
+        const couponEndStr = currentSeason.coupon_valid_until ? `（${this.formatShortDateWithDay(currentSeason.coupon_valid_until)}まで）` : '';
+        topMessage = `＊「【クーポン利用期間】${couponEndStr}\n　コマンドから 対象酒場をさがそう！`;
       } else if (statusInfo.isExpired) {
-        topMessage = currentSeason.name ? `＊「${currentSeason.name}は 終了しました。ご参加ありがとうございました！` : '＊「イベントは 終了しました。ご参加ありがとうございました！';
+        topMessage = '＊「今期のイベントは 終了しました。\n　ご参加 ありがとうございました！';
       }
     }
 
@@ -1591,7 +1588,6 @@ class YoidoreQuestApp {
       step1Choice: null
     };
 
-    this.typeMessage(`＊「${def.step1Title}`);
     this.renderCascadeStage();
   }
 
@@ -1615,7 +1611,6 @@ class YoidoreQuestApp {
 
     // Step2（「どの酒場を？」の重なりウィンドウ）を開く
     this.cascadeState.step1Choice = choiceObj;
-    this.typeMessage(`＊「【${choiceObj.label}】の どの酒場を みる？`);
     this.renderCascadeStage();
   }
 
@@ -1624,7 +1619,6 @@ class YoidoreQuestApp {
       this.playBackSE();
       if (this.questCascadeState.step === 2) {
         this.questCascadeState.step = 1;
-        this.typeMessage(`＊「【${this.questCascadeState.tier.title}】の 詳細です。`);
         this.renderQuestCascadeStage();
       } else {
         this.closeCascade();
@@ -1636,12 +1630,10 @@ class YoidoreQuestApp {
     if (this.cascadeState.step1Choice) {
       // Step2 から Step1 に戻る
       this.cascadeState.step1Choice = null;
-      this.typeMessage(`＊「${this.cascadeState.def.step1Title}`);
       this.renderCascadeStage();
     } else {
       // Step1 から 案内所トップに戻る
       this.closeCascade();
-      this.typeMessage('＊「コマンドを えらんで 冒険をはじめよう！');
     }
   }
 
@@ -1838,29 +1830,30 @@ class YoidoreQuestApp {
       ? `${couponStartFormatted} 〜 ${couponEndFormatted}`
       : (couponStartFormatted ? `${couponStartFormatted} 〜` : '');
 
-    // 冒険の書ナビゲーションメッセージの動的設定
+    // 冒険の書ナビゲーションメッセージの動的設定（3行固定枠に収まる文字数に最適化）
     const availableCoupons = userCoupons.filter(c => c.reward_type !== 'goods' && c.status !== 'used');
     const hasAnyCouponTier = userCoupons.some(c => c.reward_type !== 'goods');
     const hasAvailableCoupons = availableCoupons.length > 0;
     const hasAllUsedCoupons = hasAnyCouponTier && availableCoupons.length === 0;
 
     if (isExpired) {
-      this.typeMessage('イベント期間は終了しました。これまでの冒険の記録をご確認いただけます。');
+      this.typeMessage('＊「イベント期間は 終了しました。\n　これまでの 冒険の記録を確認できます。');
     } else if (info?.isBeforeEvent) {
-      const startFormatted = activeSeason?.start_date ? this.formatDateWithDay(activeSeason.start_date) : '開催日';
-      this.typeMessage(`【開催準備中】イベントは ${startFormatted} からスタート！各店を巡って店主のサインを集めよう！`);
+      const startShort = activeSeason?.start_date ? this.formatShortDateWithDay(activeSeason.start_date) : '開催日';
+      this.typeMessage(`＊「【開催準備中】${startShort}スタート！\n　酒場を巡って サインを集めよう！`);
     } else if (!isCouponUsable && couponStartDateStr) {
+      const startShort = this.formatShortDateWithDay(couponStartDateStr);
       if (unlockedTierCount > 0) {
-        this.typeMessage(`特典解放済み！酒場クーポンの利用開始は ${this.formatShortDateWithDay(couponStartDateStr)} から！お楽しみに！`);
+        this.typeMessage(`＊「特典解放済み！クーポンの利用は\n　${startShort} からスタートです！`);
       } else {
-        this.typeMessage(`店主のサインを集めて特典を解放しよう！酒場クーポンの利用開始は ${this.formatShortDateWithDay(couponStartDateStr)} から！`);
+        this.typeMessage(`＊「サインを集めて 特典を解放しよう！\n　クーポンは ${startShort} から使えます！`);
       }
     } else if (hasAvailableCoupons) {
-      this.typeMessage('酒場クーポンが使えるぞ！下の『酒場を選んでクーポンを使う』からお店を選ぼう！');
+      this.typeMessage('＊「酒場クーポンが つかえるぞ！\n　達成ランクを えらんで お店で使おう！');
     } else if (hasAllUsedCoupons) {
-      this.typeMessage('獲得した酒場クーポンはすべて利用済みです！大正の酒場巡りをお楽しみください！');
+      this.typeMessage('＊「クーポンは すべて利用済みです！\n　ひきつづき 酒場巡りを楽しもう！');
     } else {
-      this.typeMessage('紙の冒険の書に店主のサインが集まったら、運営店でQRを読み込んで特典を解放しよう！');
+      this.typeMessage('＊「サインが集まったら 運営店へ！\n　達成QR読取で 特典が解放されるぞ！');
     }
 
     // 特典・クーポン統合カードのレンダリング
@@ -2202,13 +2195,6 @@ class YoidoreQuestApp {
       searchQuery: ''
     };
 
-    if (type === 'target-stores') {
-      this.typeMessage('＊「酒場クーポンが つかえる 対象酒場の 一覧です。');
-    } else if (type === 'coupon' && tierObj) {
-      this.typeMessage(`＊「【${tierObj.title}】の 詳細です。`);
-    } else if (type === 'goods' && tierObj) {
-      this.typeMessage(`＊「【${tierObj.title}】の 詳細です。`);
-    }
     this.renderQuestCascadeStage();
   }
 
@@ -2462,7 +2448,6 @@ class YoidoreQuestApp {
             return;
           }
           this.questCascadeState.step = 2;
-          this.typeMessage('＊「クーポンを つかう 酒場を えらんでください。');
           this.renderQuestCascadeStage();
         });
       }
@@ -2488,6 +2473,7 @@ class YoidoreQuestApp {
               const res = await window.questApi.redeemCouponForStore(tier.id, st.id, targetSeasonId);
               if (res && res.success) {
                 this.closeCascade();
+                this._suppressNextTypeMessage = true;
                 this.render();
                 this.showRedeemCompleteModal('coupon', {
                   title: tier.title,
@@ -2647,6 +2633,7 @@ class YoidoreQuestApp {
 
             if (redeemRes && redeemRes.success) {
               this.closeCascade();
+              this._suppressNextTypeMessage = true;
               this.render();
               this.showRedeemCompleteModal('goods', {
                 title: tier.title,
@@ -2710,7 +2697,7 @@ class YoidoreQuestApp {
         </div>
 
         <!-- ドラクエ風メッセージログ -->
-        <div id="dq-redeem-log" class="dq-message-box" style="min-height:84px;"></div>
+        <div id="dq-redeem-log" class="dq-message-box" style="height:96px; min-height:96px; max-height:96px;"></div>
 
         <div class="dq-command-list" style="margin-top:14px;">
           <button type="button" class="dq-cmd-btn cmd-accent" id="btn-redeem-complete-close">
@@ -2778,7 +2765,9 @@ class YoidoreQuestApp {
         if (timer) clearTimeout(timer);
         this.playSelectSE();
         overlay.remove();
-        this.typeMessage(`＊「【${info.targetName}】の 記録を 冒険の書に かきこんだ！`);
+        const rawTarget = String(info.targetName || '');
+        const shortTarget = rawTarget.length > 14 ? rawTarget.slice(0, 13) + '…' : rawTarget;
+        this.typeMessage(`＊「【${shortTarget}】の 記録を\n　冒険の書に かきこんだ！`, true);
       });
     }
 
@@ -3610,7 +3599,7 @@ class YoidoreQuestApp {
         <div class="store-card-header" style="justify-content:center;">
           <div class="store-card-title" style="font-size:16px;">獲得済みです</div>
         </div>
-        <div class="dq-message-box" style="min-height:72px; margin-bottom:12px;">
+        <div class="dq-message-box" style="height:auto; min-height:76px; max-height:none; margin-bottom:12px;">
           <div class="dq-message-line highlight">＊「【${this.escapeHtml(tierTitle)}】は すでに 獲得済みです！</div>
           <div class="dq-message-line">＊「クーポンや特典は 冒険の書から つかえます。</div>
         </div>
@@ -3628,187 +3617,6 @@ class YoidoreQuestApp {
         this.navigateTo('quest-book');
       });
     }
-  }
-
-
-  /* ------------------------------------------------------------------------
-   * 3.2 エリア一覧
-   * ------------------------------------------------------------------------ */
-  renderAreaView(container) {
-    this.typeMessage('探したいエリアを選択してください。');
-
-    const stores = this.getStores();
-    const areas = this.getAreas();
-    const areaItems = areas.map(area => {
-      const isEkimae = (area === '駅前');
-      const count = isEkimae
-        ? stores.filter(s => ['駅前', '三軒家東', '三軒家西'].includes(s.area)).length
-        : stores.filter(s => s.area === area).length;
-      const label = isEkimae ? '駅前（三軒家周辺）' : area;
-      return `
-        <li class="command-item" data-area="${area}">
-          <div class="command-item-left">
-            <span class="command-cursor">▶</span>
-            <span class="command-label">${label}</span>
-          </div>
-          <span class="command-badge">${count}軒</span>
-        </li>
-      `;
-    }).join('');
-
-    container.innerHTML = `
-      <div class="rpg-window">
-        <div class="rpg-window-header">
-          <span>▶ エリア選択</span>
-          <span class="header-badge">エリア</span>
-        </div>
-        <ul class="command-list">
-          ${areaItems}
-        </ul>
-      </div>
-    `;
-
-    container.querySelectorAll('.command-item').forEach(item => {
-      item.addEventListener('mouseenter', () => this.playCursorSE());
-      item.addEventListener('click', () => {
-        this.playSelectSE();
-        this.resetFilters();
-        this.filters.area = item.dataset.area;
-        this.navigateTo('stores');
-      });
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-   * 3.3 酒場の種類一覧
-   * ------------------------------------------------------------------------ */
-  renderCategoryView(container) {
-    this.typeMessage('探したい酒場のジャンルを選択してください。');
-
-    const stores = this.getStores();
-    const categories = this.getCategories();
-    const categoryItems = categories.map(cat => {
-      const count = stores.filter(s => s.category === cat).length;
-      return `
-        <li class="command-item" data-category="${cat}">
-          <div class="command-item-left">
-            <span class="command-cursor">▶</span>
-            <span class="command-label">${cat}</span>
-          </div>
-          <span class="command-badge">${count}軒</span>
-        </li>
-      `;
-    }).join('');
-
-    container.innerHTML = `
-      <div class="rpg-window">
-        <div class="rpg-window-header">
-          <span>▶ 酒場の種類</span>
-          <span class="header-badge">ジャンル</span>
-        </div>
-        <ul class="command-list">
-          ${categoryItems}
-        </ul>
-      </div>
-    `;
-
-    container.querySelectorAll('.command-item').forEach(item => {
-      item.addEventListener('mouseenter', () => this.playCursorSE());
-      item.addEventListener('click', () => {
-        this.playSelectSE();
-        this.resetFilters();
-        this.filters.category = item.dataset.category;
-        this.navigateTo('stores');
-      });
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-   * 3.4 スタイル一覧
-   * ------------------------------------------------------------------------ */
-  renderStyleView(container) {
-    this.typeMessage('席のスタイルを選択してください。');
-
-    const stores = this.getStores();
-    const styles = this.getStyles();
-    const styleItems = styles.map(style => {
-      const count = stores.filter(s => s.style === style).length;
-      return `
-        <li class="command-item" data-style="${style}">
-          <div class="command-item-left">
-            <span class="command-cursor">▶</span>
-            <span class="command-label">${style}</span>
-          </div>
-          <span class="command-badge">${count}軒</span>
-        </li>
-      `;
-    }).join('');
-
-    container.innerHTML = `
-      <div class="rpg-window">
-        <div class="rpg-window-header">
-          <span>▶ 席スタイル</span>
-          <span class="header-badge">スタイル</span>
-        </div>
-        <ul class="command-list">
-          ${styleItems}
-        </ul>
-      </div>
-    `;
-
-    container.querySelectorAll('.command-item').forEach(item => {
-      item.addEventListener('mouseenter', () => this.playCursorSE());
-      item.addEventListener('click', () => {
-        this.playSelectSE();
-        this.resetFilters();
-        this.filters.style = item.dataset.style;
-        this.navigateTo('stores');
-      });
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-   * 3.5 酔いどれタイプ一覧
-   * ------------------------------------------------------------------------ */
-  renderTypeView(container) {
-    this.typeMessage('気分に合わせた呑み方タイプを選択してください。');
-
-    const stores = this.getStores();
-    const types = this.getTypes();
-    const typeItems = types.map(type => {
-      const count = stores.filter(s => s.type === type).length;
-      return `
-        <li class="command-item" data-type="${type}">
-          <div class="command-item-left">
-            <span class="command-cursor">▶</span>
-            <span class="command-label">${type}</span>
-          </div>
-          <span class="command-badge">${count}軒</span>
-        </li>
-      `;
-    }).join('');
-
-    container.innerHTML = `
-      <div class="rpg-window">
-        <div class="rpg-window-header">
-          <span>▶ 酔いどれタイプ</span>
-          <span class="header-badge">タイプ</span>
-        </div>
-        <ul class="command-list">
-          ${typeItems}
-        </ul>
-      </div>
-    `;
-
-    container.querySelectorAll('.command-item').forEach(item => {
-      item.addEventListener('mouseenter', () => this.playCursorSE());
-      item.addEventListener('click', () => {
-        this.playSelectSE();
-        this.resetFilters();
-        this.filters.type = item.dataset.type;
-        this.navigateTo('stores');
-      });
-    });
   }
 
   /* ------------------------------------------------------------------------
@@ -3834,37 +3642,39 @@ class YoidoreQuestApp {
 
     filtered.sort((a, b) => String(a.id).localeCompare(String(b.id), 'ja', { numeric: true }));
 
-    // 選択条件に応じた上部メッセージ表示
+    // 選択条件に応じた上部メッセージ表示（3行固定枠に収まる文字数に最適化）
     const info = window.questApi?.currentSeason?.statusInfo;
     const isCouponPhase = Boolean(info?.isCouponUsable);
     const activeConds = [];
-    if (this.filters.area !== 'ALL') activeConds.push(`エリア：${this.getAreaDisplayLabel(this.filters.area)}`);
-    if (this.filters.category !== 'ALL') activeConds.push(`種類：${this.filters.category}`);
-    if (this.filters.style !== 'ALL') activeConds.push(`席：${this.filters.style}`);
-    if (this.filters.type !== 'ALL') activeConds.push(`タイプ：${this.filters.type}`);
-    if (this.filters.openToday) activeConds.push(isCouponPhase ? 'クーポン利用可' : '対応中のみ');
-    if (this.filters.quest) activeConds.push('お遊びゲームあり');
+    if (this.filters.area !== 'ALL') activeConds.push(this.getAreaDisplayLabel(this.filters.area));
+    if (this.filters.category !== 'ALL') activeConds.push(this.filters.category);
+    if (this.filters.style !== 'ALL') activeConds.push(this.filters.style);
+    if (this.filters.type !== 'ALL') activeConds.push(this.filters.type);
+    if (this.filters.openToday) activeConds.push(isCouponPhase ? 'クーポン利用可' : '対応中');
+    if (this.filters.quest) activeConds.push('お遊びゲーム');
     if (this.filters.takeout === 'YES') activeConds.push('テイクアウトOK');
     if (this.filters.organizer) activeConds.push('運営店');
 
     if (this.filters.organizer && activeConds.length === 1) {
       if (filtered.length === 0) {
-        this.typeMessage('＊「条件に一致する 運営店が みつかりませんでした。');
+        this.typeMessage('＊「条件に一致する 運営店が\n　みつかりませんでした。');
       } else {
-        this.typeMessage(`＊「達成QR設置・グッズ交換ができる 運営店が ${filtered.length}軒 みつかった！`);
+        this.typeMessage(`＊「達成QR・グッズ交換ができる\n　運営店が ${filtered.length}軒 みつかった！`);
       }
     } else if (this.filters.openToday && info?.isBeforeEvent) {
-      this.typeMessage('＊「【開催準備中】現在はイベント開催前のため、どれクエ対応中の酒場はありません。');
+      this.typeMessage('＊「【開催準備中】イベント開始前のため\n　現在対応中の酒場は ありません。');
     } else if (this.filters.openToday && info?.isExpired) {
-      this.typeMessage('＊「イベントおよび酒場クーポンの利用期間は すべて終了いたしました。');
+      this.typeMessage('＊「イベントとクーポンの利用期間は\n　すべて終了いたしました。');
     } else if (activeConds.length > 0) {
+      const rawCond = activeConds.join('・');
+      const shortCond = rawCond.length > 14 ? rawCond.slice(0, 13) + '…' : rawCond;
       if (filtered.length === 0) {
-        this.typeMessage(`＊「【${activeConds.join(' / ')}】に 一致する酒場は みつかりませんでした。`);
+        this.typeMessage(`＊「【${shortCond}】に一致する\n　酒場は みつかりませんでした。`);
       } else {
-        this.typeMessage(`＊「【${activeConds.join(' / ')}】の 酒場が ${filtered.length}軒 みつかった！\n　きになる 酒場を えらんでくれ！`);
+        this.typeMessage(`＊「【${shortCond}】の酒場が\n　${filtered.length}軒 みつかったぞ！`);
       }
     } else {
-      this.typeMessage(`＊「大正区の酒場が 全${filtered.length}軒 集結！\n　きになる 酒場を タップして 詳細をたしかめよう！`);
+      this.typeMessage(`＊「大正区の酒場が 全${filtered.length}軒 集結！\n　気になる酒場を タップして調べよう！`);
     }
 
     const cardsHtml = filtered.length > 0 ? filtered.map(store => {
@@ -3997,10 +3807,13 @@ class YoidoreQuestApp {
 
     const activeSeason = window.questApi?.currentSeason;
 
+    const rawStoreName = String(store.name || '');
+    const shortStoreName = rawStoreName.length > 14 ? rawStoreName.slice(0, 13) + '…' : rawStoreName;
+
     if (store.isOrganizer) {
-      this.typeMessage(`＊「【${store.name}】は 大正酔いどれクエストの 運営店です！\n　達成QRコードの読取や グッズ交換ができます。`);
+      this.typeMessage(`＊「【${shortStoreName}】は 運営店です！\n　QR読取・グッズ交換ができるぞ！`);
     } else {
-      this.typeMessage(`＊「【${store.name}】の くわしい情報です。\n　対応時間や 酔いどれセットを たしかめよう！`);
+      this.typeMessage(`＊「【${shortStoreName}】の 詳細です。\n　時間やセット内容を たしかめよう！`);
     }
 
     const conditions = store.conditions || {
