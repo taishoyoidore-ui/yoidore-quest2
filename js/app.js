@@ -1266,7 +1266,7 @@ class YoidoreQuestApp {
 
     // アプリ共通フッターバージョン表示HTML
   getFooterVersionHTML() {
-    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.15.05';
+    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.15.07';
     return `
       <div class="app-footer-version">
         <div>大正酔いどれクエスト 公式ガイド</div>
@@ -4120,10 +4120,12 @@ class YoidoreQuestApp {
                 const m = parts.length >= 3 ? parseInt(parts[1], 10) : '';
                 const d = parts.length >= 3 ? parseInt(parts[2], 10) : dStr;
                 const dtObj = parts.length >= 3 ? new Date(parseInt(parts[0], 10), m - 1, d) : null;
+                const dayIdx = (dtObj && !isNaN(dtObj.getTime())) ? dtObj.getDay() : -1;
                 const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
-                const wName = (dtObj && !isNaN(dtObj.getTime())) ? dayNames[dtObj.getDay()] : '';
+                const wName = dayIdx >= 0 ? dayNames[dayIdx] : '';
+                const dayClass = dayIdx === 0 ? 'is-sun' : (dayIdx === 6 ? 'is-sat' : '');
                 return `
-                  <div class="dq-cal-cell ${isOpenDay ? 'active' : 'inactive'}">
+                  <div class="dq-cal-cell ${isOpenDay ? 'active' : 'inactive'} ${dayClass}">
                     <div class="cal-date">${m}/${d}</div>
                     <div class="cal-day">(${wName})</div>
                   </div>

@@ -3529,6 +3529,7 @@ body {
   max-height: 48vh;
   overflow-y: auto;
   padding-right: 2px;
+  margin-bottom: 12px;
 }
 
 .dq-target-list {
@@ -3539,6 +3540,7 @@ body {
   max-height: 44vh;
   overflow-y: auto;
   padding-right: 2px;
+  margin-bottom: 12px;
 }
 
 .dq-option-btn {
@@ -3592,6 +3594,9 @@ body {
 }
 
 .dq-cancel-btn {
+  display: block;
+  margin-left: auto;
+  margin-top: 12px;
   background: linear-gradient(180deg, #7f1d1d 0%, #450a0a 100%);
   border: 2px solid #f87171;
   color: var(--text-white);
@@ -3909,6 +3914,14 @@ body {
 .dq-cal-cell.open .cal-day {
   color: #ffffff;
   font-size: 11px;
+}
+
+.dq-cal-cell.is-sat .cal-day {
+  color: var(--text-cyan) !important;
+}
+
+.dq-cal-cell.is-sun .cal-day {
+  color: #fca5a5 !important;
 }
 
 /* 案内所「提供日から探す」インタラクティブ5列カレンダーボタン */
