@@ -3911,6 +3911,77 @@ body {
   font-size: 11px;
 }
 
+/* 案内所「提供日から探す」インタラクティブ5列カレンダーボタン */
+.dq-calendar-grid.is-interactive {
+  gap: 6px;
+  margin: 4px 0 12px 0;
+}
+
+.dq-cal-cmd-btn {
+  width: 100%;
+  font-family: var(--font-pixel);
+  cursor: pointer;
+  background: linear-gradient(180deg, #1b2e5e 0%, #0d1836 100%) !important;
+  border: 2px solid rgba(255, 255, 255, 0.9) !important;
+  border-radius: 6px;
+  padding: 7px 2px 6px 2px;
+  box-shadow: 0 3px 0 #040814, inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.dq-cal-cmd-btn:hover,
+.dq-cal-cmd-btn:active {
+  border-color: var(--text-yellow) !important;
+  background: #18223f !important;
+}
+
+.dq-cal-cmd-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #020308;
+}
+
+.dq-cal-cmd-btn.is-today {
+  border-color: var(--border-gold) !important;
+  box-shadow: 0 3px 0 #040814, 0 0 8px rgba(247, 208, 112, 0.45);
+}
+
+.dq-cal-cmd-btn .cal-date {
+  font-size: 13px !important;
+  font-weight: bold;
+  color: var(--text-white) !important;
+  line-height: 1.2;
+}
+
+.dq-cal-cmd-btn .cal-day {
+  font-size: 11px !important;
+  color: var(--text-dim) !important;
+  line-height: 1.15;
+}
+
+.dq-cal-cmd-btn.is-sat .cal-day {
+  color: var(--text-cyan) !important;
+}
+
+.dq-cal-cmd-btn.is-sun .cal-day {
+  color: #fca5a5 !important;
+}
+
+.dq-cal-cmd-btn .cal-count {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--text-yellow);
+  background: #000000;
+  border: 1px solid rgba(248, 225, 108, 0.45);
+  border-radius: 3px;
+  padding: 0 4px;
+  line-height: 1.3;
+}
+
 .dq-cal-cell.inactive,
 .dq-cal-cell.closed {
   background: rgba(15, 23, 42, 0.35);

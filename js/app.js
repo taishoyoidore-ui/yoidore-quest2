@@ -253,6 +253,7 @@ class YoidoreQuestApp {
       style: 'ALL',
       type: 'ALL',
       takeout: 'ALL',
+      date: 'ALL',
       openToday: false,
       quest: false,
       organizer: false,
@@ -371,6 +372,25 @@ class YoidoreQuestApp {
   // 店舗のイベント期間中における「実営業日数（提供日数）」を計算
   getStoreEventDaysCount(store, season = window.questApi?.currentSeason) {
     return this.getStoreAvailableDates(store, season).length;
+  }
+
+  // イベント開催期間内の各提供日と提供店舗数の配列（1軒以上ある日のみ）を取得
+  getAvailableDatesWithCount() {
+    const allStores = this.getStores();
+    const activeSeason = window.questApi?.currentSeason;
+    const seasonDates = window.questApi && typeof window.questApi.getSeasonDateList === 'function'
+      ? window.questApi.getSeasonDateList(activeSeason)
+      : [];
+    const baseDates = seasonDates.length > 0
+      ? seasonDates
+      : Array.from(new Set(allStores.flatMap(s => this.getStoreAvailableDates(s, activeSeason)))).sort();
+
+    return baseDates
+      .map(dStr => {
+        const count = allStores.filter(s => this.getStoreAvailableDates(s, activeSeason).includes(dStr)).length;
+        return { date: dStr, count };
+      })
+      .filter(item => item.count > 0);
   }
 
   // 獲得済み特典ティア配列（または獲得段階数）から勇者称号・レベルデータを取得 (reward_tiers 連動)
@@ -1109,6 +1129,7 @@ class YoidoreQuestApp {
       style: 'ALL',
       type: 'ALL',
       takeout: 'ALL',
+      date: 'ALL',
       openToday: false,
       quest: false,
       organizer: false,
@@ -1245,7 +1266,7 @@ class YoidoreQuestApp {
 
     // アプリ共通フッターバージョン表示HTML
   getFooterVersionHTML() {
-    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.15.02';
+    const v = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.15.04';
     return `
       <div class="app-footer-version">
         <div>大正酔いどれクエスト 公式ガイド</div>
@@ -1320,6 +1341,7 @@ class YoidoreQuestApp {
     const takeoutCount = allStores.filter(s => s.isTakeout).length;
     const openCount = allStores.filter(s => s.isOpenToday).length;
     const questCount = allStores.filter(s => s.isQuestActive).length;
+    const dateCount = this.getAvailableDatesWithCount().length;
     const areaCount = this.getAreas().length;
     const catCount = this.getCategories().length;
     const styleCount = this.getStyles().length;
@@ -1354,43 +1376,32 @@ class YoidoreQuestApp {
       this.typeMessage(topMessage);
     }
 
+    const topCommands = [
+      { action: 'quest', label: 'お遊びゲームがある酒場', count: questCount, unit: '軒' },
+      { action: 'today', label: statusInfo?.isCouponUsable ? 'クーポンが使える酒場' : 'どれクエ対応中の酒場', count: openCount, unit: '軒' },
+      { action: 'date', label: '提供日から探す', count: dateCount, unit: '日間' },
+      { action: 'area', label: 'エリアから探す', count: areaCount, unit: 'エリア' },
+      { action: 'category', label: '酒場の種類から探す', count: catCount, unit: '種類' },
+      { action: 'style', label: '席スタイルから探す', count: styleCount, unit: '種' },
+      { action: 'type', label: '酔いどれタイプから探す', count: typeCount, unit: '種' },
+      { action: 'takeout', label: 'テイクアウトOKな酒場', count: takeoutCount, unit: '軒' },
+      { action: 'organizer', label: '運営店一覧', count: organizerCount, unit: '軒' }
+    ];
+    const visibleTopCommands = allStores.length > 0
+      ? topCommands.filter(cmd => cmd.count > 0)
+      : topCommands;
+
     container.innerHTML = `
-      <!-- スマホ版ドラクエ風 コマンドウィンドウ (縦1列リスト) -->
+      <!-- スマホ版ドラクエ風 コマンドウィンドウ (縦1列リスト・ボタン色統一・0件非表示) -->
       <div class="dq-window gold-window" style="margin-top: 10px;">
         <div class="dq-title-plate">◆ コマンド</div>
         <div class="dq-command-list">
-          <button type="button" class="dq-cmd-btn cmd-accent" data-action="quest">
-            <span class="cmd-text">お遊びゲームに挑む</span>
-            <span class="cmd-count">${questCount}軒</span>
-          </button>
-          <button type="button" class="dq-cmd-btn cmd-accent" data-action="today">
-            <span class="cmd-text">${statusInfo?.isCouponUsable ? 'クーポンが使える酒場' : 'どれクエ対応中の酒場'}</span>
-            <span class="cmd-count">${openCount}軒</span>
-          </button>
-          <button type="button" class="dq-cmd-btn" data-action="area">
-            <span class="cmd-text">エリアから探す</span>
-            <span class="cmd-count">${areaCount}エリア</span>
-          </button>
-          <button type="button" class="dq-cmd-btn" data-action="category">
-            <span class="cmd-text">酒場の種類から探す</span>
-            <span class="cmd-count">${catCount}種類</span>
-          </button>
-          <button type="button" class="dq-cmd-btn" data-action="style">
-            <span class="cmd-text">席スタイルから探す</span>
-            <span class="cmd-count">${styleCount}種</span>
-          </button>
-          <button type="button" class="dq-cmd-btn" data-action="type">
-            <span class="cmd-text">酔いどれタイプから探す</span>
-            <span class="cmd-count">${typeCount}種</span>
-          </button>
-          <button type="button" class="dq-cmd-btn" data-action="takeout">
-            <span class="cmd-text">テイクアウトOKな酒場</span>
-            <span class="cmd-count">${takeoutCount}軒</span>
-          </button>
-          <button type="button" class="dq-cmd-btn" data-action="organizer">
-            <span class="cmd-text">運営店一覧</span>
-            <span class="cmd-count">${organizerCount}軒</span>
-          </button>
+          ${visibleTopCommands.map(cmd => `
+            <button type="button" class="dq-cmd-btn" data-action="${cmd.action}">
+              <span class="cmd-text">${this.escapeHtml(cmd.label)}</span>
+              <span class="cmd-count">${cmd.count}${cmd.unit}</span>
+            </button>
+          `).join('')}
         </div>
       </div>
 
@@ -1446,80 +1457,127 @@ class YoidoreQuestApp {
     const isCouponPhase = Boolean(window.questApi?.currentSeason?.statusInfo?.isCouponUsable);
 
     switch (cmdKey) {
+      case 'date': {
+        const dateItems = this.getAvailableDatesWithCount();
+        return {
+          cmdTitle: '提供日から探す',
+          step1Title: 'いつの酒場を さがす？',
+          hasStep2: false,
+          isCalendarGrid: true,
+          choices: dateItems.map(item => ({
+            id: item.date,
+            label: this.formatShortDateWithDay(item.date),
+            dateStr: item.date,
+            num: item.count,
+            count: `${item.count}軒`,
+            filterKey: 'date',
+            filterVal: item.date
+          }))
+        };
+      }
       case 'area':
         return {
           cmdTitle: 'エリアから探す',
           step1Title: 'どのエリアを さがす？',
           hasStep2: true,
-          choices: areas.map(area => ({
-            id: area,
-            label: this.getAreaDisplayLabel(area),
-            count: `${allStores.filter(s => this.matchesArea(s, area)).length}軒`,
-            filterKey: 'area',
-            filterVal: area
-          }))
+          choices: areas
+            .map(area => {
+              const num = allStores.filter(s => this.matchesArea(s, area)).length;
+              return {
+                id: area,
+                label: this.getAreaDisplayLabel(area),
+                num,
+                count: `${num}軒`,
+                filterKey: 'area',
+                filterVal: area
+              };
+            })
+            .filter(c => c.num > 0)
         };
       case 'category':
         return {
           cmdTitle: '酒場の種類から探す',
           step1Title: 'どのジャンルを さがす？',
           hasStep2: true,
-          choices: this.getCategories().map(cat => ({
-            id: cat,
-            label: cat,
-            count: `${allStores.filter(s => s.category === cat).length}軒`,
-            filterKey: 'category',
-            filterVal: cat
-          }))
+          choices: this.getCategories()
+            .map(cat => {
+              const num = allStores.filter(s => s.category === cat).length;
+              return {
+                id: cat,
+                label: cat,
+                num,
+                count: `${num}軒`,
+                filterKey: 'category',
+                filterVal: cat
+              };
+            })
+            .filter(c => c.num > 0)
         };
       case 'style':
         return {
           cmdTitle: '席スタイルから探す',
           step1Title: 'どのスタイルで のむ？',
           hasStep2: true,
-          choices: this.getStyles().map(st => ({
-            id: st,
-            label: st,
-            count: `${allStores.filter(s => s.style === st).length}軒`,
-            filterKey: 'style',
-            filterVal: st
-          }))
+          choices: this.getStyles()
+            .map(st => {
+              const num = allStores.filter(s => s.style === st).length;
+              return {
+                id: st,
+                label: st,
+                num,
+                count: `${num}軒`,
+                filterKey: 'style',
+                filterVal: st
+              };
+            })
+            .filter(c => c.num > 0)
         };
       case 'type':
         return {
           cmdTitle: '酔いどれタイプから探す',
           step1Title: 'どのタイプで のむ？',
           hasStep2: true,
-          choices: this.getTypes().map(tp => ({
-            id: tp,
-            label: tp,
-            count: `${allStores.filter(s => s.type === tp).length}軒`,
-            filterKey: 'type',
-            filterVal: tp
-          }))
+          choices: this.getTypes()
+            .map(tp => {
+              const num = allStores.filter(s => s.type === tp).length;
+              return {
+                id: tp,
+                label: tp,
+                num,
+                count: `${num}軒`,
+                filterKey: 'type',
+                filterVal: tp
+              };
+            })
+            .filter(c => c.num > 0)
         };
       case 'quest':
         return {
-          cmdTitle: 'お遊びゲームに挑む',
-          step1Title: 'どのエリアで いどむ？',
+          cmdTitle: 'お遊びゲームがある酒場',
+          step1Title: 'どのエリアから さがす？',
           hasStep2: false,
           baseFilter: { quest: true },
           choices: [
             {
               id: 'ALL',
               label: 'すべてのエリア',
+              num: allStores.filter(s => s.isQuestActive).length,
               count: `${allStores.filter(s => s.isQuestActive).length}軒`,
               filterKey: 'area',
               filterVal: 'ALL'
             },
-            ...areas.map(area => ({
-              id: area,
-              label: this.getAreaDisplayLabel(area),
-              count: `${allStores.filter(s => s.isQuestActive && this.matchesArea(s, area)).length}軒`,
-              filterKey: 'area',
-              filterVal: area
-            }))
-          ]
+            ...areas.map(area => {
+              const num = allStores.filter(s => s.isQuestActive && this.matchesArea(s, area)).length;
+              return {
+                id: area,
+                label: this.getAreaDisplayLabel(area),
+                num,
+                count: `${num}軒`,
+                filterKey: 'area',
+                filterVal: area
+              };
+            })
+          ].filter(c => c.num > 0)
         };
       case 'today':
         return {
@@ -1531,18 +1589,23 @@ class YoidoreQuestApp {
             {
               id: 'ALL',
               label: 'すべてのエリア',
+              num: allStores.filter(s => s.isOpenToday).length,
               count: `${allStores.filter(s => s.isOpenToday).length}軒`,
               filterKey: 'area',
               filterVal: 'ALL'
             },
-            ...areas.map(area => ({
-              id: area,
-              label: this.getAreaDisplayLabel(area),
-              count: `${allStores.filter(s => s.isOpenToday && this.matchesArea(s, area)).length}軒`,
-              filterKey: 'area',
-              filterVal: area
-            }))
-          ]
+            ...areas.map(area => {
+              const num = allStores.filter(s => s.isOpenToday && this.matchesArea(s, area)).length;
+              return {
+                id: area,
+                label: this.getAreaDisplayLabel(area),
+                num,
+                count: `${num}軒`,
+                filterKey: 'area',
+                filterVal: area
+              };
+            })
+          ].filter(c => c.num > 0)
         };
       case 'takeout':
         return {
@@ -1554,18 +1617,23 @@ class YoidoreQuestApp {
             {
               id: 'ALL',
               label: 'すべてのエリア',
+              num: allStores.filter(s => s.isTakeout).length,
               count: `${allStores.filter(s => s.isTakeout).length}軒`,
               filterKey: 'area',
               filterVal: 'ALL'
             },
-            ...areas.map(area => ({
-              id: area,
-              label: this.getAreaDisplayLabel(area),
-              count: `${allStores.filter(s => s.isTakeout && this.matchesArea(s, area)).length}軒`,
-              filterKey: 'area',
-              filterVal: area
-            }))
-          ]
+            ...areas.map(area => {
+              const num = allStores.filter(s => s.isTakeout && this.matchesArea(s, area)).length;
+              return {
+                id: area,
+                label: this.getAreaDisplayLabel(area),
+                num,
+                count: `${num}軒`,
+                filterKey: 'area',
+                filterVal: area
+              };
+            })
+          ].filter(c => c.num > 0)
         };
       case 'organizer':
         return {
@@ -1577,6 +1645,7 @@ class YoidoreQuestApp {
             {
               id: 'ALL',
               label: 'すべての運営店を見る',
+              num: allStores.filter(s => s.isOrganizer).length,
               count: `${allStores.filter(s => s.isOrganizer).length}軒`,
               filterKey: null,
               filterVal: null
@@ -1584,11 +1653,12 @@ class YoidoreQuestApp {
             {
               id: 'OPEN',
               label: isCouponPhase ? 'クーポンが使える運営店のみ' : 'いま対応中の運営店のみ',
+              num: allStores.filter(s => s.isOrganizer && s.isOpenToday).length,
               count: `${allStores.filter(s => s.isOrganizer && s.isOpenToday).length}軒`,
               filterKey: 'openToday',
               filterVal: true
             }
-          ]
+          ].filter(c => c.num > 0)
         };
       default:
         return null;
@@ -1597,7 +1667,7 @@ class YoidoreQuestApp {
 
   openCascadeStep1(cmdKey) {
     const def = this.getCascadeCommandDef(cmdKey);
-    if (!def) return;
+    if (!def || def.choices.length === 0) return;
 
     this.questCascadeState = null;
     this.cascadeState = {
@@ -1605,6 +1675,12 @@ class YoidoreQuestApp {
       def,
       step1Choice: null
     };
+
+    // Step2が無いコマンドで有効な選択肢が1つだけ（例：対応中の運営店が0軒で「すべての運営店を見る」のみ）の場合は直接一覧へ
+    if (!def.hasStep2 && def.choices.length === 1) {
+      this.openCascadeStep2(def.choices[0]);
+      return;
+    }
 
     this.renderCascadeStage();
   }
@@ -1619,6 +1695,26 @@ class YoidoreQuestApp {
       if (def.baseFilter) {
         Object.assign(this.filters, def.baseFilter);
       }
+      if (choiceObj.filterKey) {
+        this.filters[choiceObj.filterKey] = choiceObj.filterVal;
+      }
+      this.closeCascade();
+      this.navigateTo('stores');
+      return;
+    }
+
+    // Step2のサブ条件（対応中・お遊びゲーム・テイクアウト）がすべて0軒で「すべての酒場を見る」しかない場合は直接一覧へ
+    const allStores = this.getStores();
+    const step1Stores = allStores.filter(st => {
+      if (choiceObj.filterKey === 'area') return this.matchesArea(st, choiceObj.filterVal);
+      return st[choiceObj.filterKey] === choiceObj.filterVal;
+    });
+    const openCount = step1Stores.filter(st => st.isOpenToday).length;
+    const questCount = step1Stores.filter(st => st.isQuestActive).length;
+    const takeoutCount = step1Stores.filter(st => st.isTakeout).length;
+
+    if (openCount === 0 && questCount === 0 && takeoutCount === 0) {
+      this.resetFilters();
       if (choiceObj.filterKey) {
         this.filters[choiceObj.filterKey] = choiceObj.filterVal;
       }
@@ -1675,15 +1771,55 @@ class YoidoreQuestApp {
     const hasStep2Open = Boolean(s.step1Choice);
     const isCouponPhase = Boolean(window.questApi?.currentSeason?.statusInfo?.isCouponUsable);
 
-    const step1ButtonsHtml = def.choices.map(c => {
-      const isSelected = s.step1Choice && s.step1Choice.id === c.id;
-      return `
-        <button type="button" class="dq-cmd-btn ${isSelected ? 'is-selected' : ''}" data-choice-id="${this.escapeHtml(c.id)}">
-          <span class="cmd-text">${this.escapeHtml(c.label)}</span>
-          <span class="cmd-count">${this.escapeHtml(c.count)}</span>
-        </button>
+    let step1BodyHtml = '';
+    if (def.isCalendarGrid) {
+      const pad = n => String(n).padStart(2, '0');
+      const now = new Date();
+      const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+
+      const calCellsHtml = def.choices.map(c => {
+        const dStr = String(c.dateStr || c.id || '');
+        const parts = dStr.split('T')[0].split('-');
+        const m = parts.length >= 3 ? parseInt(parts[1], 10) : '';
+        const d = parts.length >= 3 ? parseInt(parts[2], 10) : dStr;
+        const dtObj = parts.length >= 3 ? new Date(parseInt(parts[0], 10), m - 1, d) : null;
+        const dayIdx = (dtObj && !isNaN(dtObj.getTime())) ? dtObj.getDay() : -1;
+        const wName = dayIdx >= 0 ? dayNames[dayIdx] : '';
+        const isToday = (dStr === todayIso);
+        const dayClass = dayIdx === 0 ? 'is-sun' : (dayIdx === 6 ? 'is-sat' : '');
+
+        return `
+          <button type="button" class="dq-cal-cell active dq-cal-cmd-btn ${isToday ? 'is-today' : ''} ${dayClass}" data-choice-id="${this.escapeHtml(c.id)}">
+            <div class="cal-date">${m}/${d}</div>
+            <div class="cal-day">(${wName})</div>
+            <div class="cal-count">${this.escapeHtml(c.count)}</div>
+          </button>
+        `;
+      }).join('');
+
+      step1BodyHtml = `
+        <div class="dq-calendar-grid is-interactive">
+          ${calCellsHtml}
+        </div>
       `;
-    }).join('');
+    } else {
+      const step1ButtonsHtml = def.choices.map(c => {
+        const isSelected = s.step1Choice && s.step1Choice.id === c.id;
+        return `
+          <button type="button" class="dq-cmd-btn ${isSelected ? 'is-selected' : ''}" data-choice-id="${this.escapeHtml(c.id)}">
+            <span class="cmd-text">${this.escapeHtml(c.label)}</span>
+            <span class="cmd-count">${this.escapeHtml(c.count)}</span>
+          </button>
+        `;
+      }).join('');
+
+      step1BodyHtml = `
+        <div class="dq-sub-grid">
+          ${step1ButtonsHtml}
+        </div>
+      `;
+    }
 
     let step2Html = '';
     if (hasStep2Open) {
@@ -1697,6 +1833,13 @@ class YoidoreQuestApp {
       const questCount = step1Stores.filter(st => st.isQuestActive).length;
       const takeoutCount = step1Stores.filter(st => st.isTakeout).length;
 
+      const step2Options = [
+        { mode: 'ALL', label: 'すべての酒場を見る', count: allCount },
+        { mode: 'OPEN', label: isCouponPhase ? 'クーポンが使える酒場のみ' : 'いま対応中の酒場のみ', count: openCount },
+        { mode: 'QUEST', label: 'お遊びゲームがある酒場', count: questCount },
+        { mode: 'TAKEOUT', label: 'テイクアウトOKな酒場', count: takeoutCount }
+      ].filter(opt => opt.count > 0);
+
       step2Html = `
         <div class="dq-window gold-window dq-subwindow-step2">
           <div class="dq-title-plate">◆ どの酒場を？</div>
@@ -1704,22 +1847,12 @@ class YoidoreQuestApp {
             選択中：【${this.escapeHtml(s.step1Choice.label)}】
           </div>
           <div class="dq-sub-grid">
-            <button type="button" class="dq-cmd-btn cmd-accent" data-step2="ALL">
-              <span class="cmd-text">すべての酒場を見る</span>
-              <span class="cmd-count">${allCount}軒</span>
-            </button>
-            <button type="button" class="dq-cmd-btn" data-step2="OPEN">
-              <span class="cmd-text">${isCouponPhase ? 'クーポンが使える酒場のみ' : 'いま対応中の酒場のみ'}</span>
-              <span class="cmd-count">${openCount}軒</span>
-            </button>
-            <button type="button" class="dq-cmd-btn" data-step2="QUEST">
-              <span class="cmd-text">お遊びゲームがある酒場</span>
-              <span class="cmd-count">${questCount}軒</span>
-            </button>
-            <button type="button" class="dq-cmd-btn" data-step2="TAKEOUT">
-              <span class="cmd-text">テイクアウトOKな酒場</span>
-              <span class="cmd-count">${takeoutCount}軒</span>
-            </button>
+            ${step2Options.map(opt => `
+              <button type="button" class="dq-cmd-btn" data-step2="${opt.mode}">
+                <span class="cmd-text">${this.escapeHtml(opt.label)}</span>
+                <span class="cmd-count">${opt.count}軒</span>
+              </button>
+            `).join('')}
           </div>
           <button type="button" class="dq-cancel-btn" id="btn-cascade-back-step2">◀ もどる</button>
         </div>
@@ -1733,12 +1866,10 @@ class YoidoreQuestApp {
         <span>${this.escapeHtml(def.cmdTitle)}</span>
       </div>
 
-      <!-- 第1階層サブウィンドウ (縦1列リスト) -->
+      <!-- 第1階層サブウィンドウ (縦1列リストまたは5列カレンダー) -->
       <div class="dq-window gold-window dq-subwindow-step1 ${hasStep2Open ? 'is-behind' : ''}">
         <div class="dq-title-plate">◆ ${this.escapeHtml(def.step1Title)}</div>
-        <div class="dq-sub-grid">
-          ${step1ButtonsHtml}
-        </div>
+        ${step1BodyHtml}
         <button type="button" class="dq-cancel-btn" id="btn-cascade-back-step1">◀ もどる</button>
       </div>
 
@@ -1746,8 +1877,8 @@ class YoidoreQuestApp {
       ${step2Html}
     `;
 
-    // Step1 の選択肢クリック
-    stage.querySelectorAll('.dq-subwindow-step1 .dq-cmd-btn').forEach(btn => {
+    // Step1 の選択肢クリック（通常コマンドボタン＆カレンダーセルボタン共通）
+    stage.querySelectorAll('.dq-subwindow-step1 [data-choice-id]').forEach(btn => {
       btn.addEventListener('mouseenter', () => this.playCursorSE());
       btn.addEventListener('click', () => {
         this.playSelectSE();
@@ -3693,6 +3824,10 @@ class YoidoreQuestApp {
       if (this.filters.style !== 'ALL' && store.style !== this.filters.style) return false;
       if (this.filters.type !== 'ALL' && store.type !== this.filters.type) return false;
       if (this.filters.takeout === 'YES' && !store.isTakeout) return false;
+      if (this.filters.date && this.filters.date !== 'ALL') {
+        const availDates = this.getStoreAvailableDates(store);
+        if (!availDates.includes(this.filters.date)) return false;
+      }
       if (this.filters.openToday && !store.isOpenToday) return false;
       if (this.filters.quest && !store.isQuestActive) return false;
       if (this.filters.searchQuery) {
@@ -3709,6 +3844,7 @@ class YoidoreQuestApp {
     const info = window.questApi?.currentSeason?.statusInfo;
     const isCouponPhase = Boolean(info?.isCouponUsable);
     const activeConds = [];
+    if (this.filters.date && this.filters.date !== 'ALL') activeConds.push(`${this.formatShortDateWithDay(this.filters.date)}提供`);
     if (this.filters.area !== 'ALL') activeConds.push(this.getAreaDisplayLabel(this.filters.area));
     if (this.filters.category !== 'ALL') activeConds.push(this.filters.category);
     if (this.filters.style !== 'ALL') activeConds.push(this.filters.style);
