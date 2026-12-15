@@ -267,7 +267,7 @@ class YoidoreAdminApp {
   }
 
   applyVersionBadges() {
-    const versionStr = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.15.04';
+    const versionStr = (window.APP_CONFIG && window.APP_CONFIG.version) || 'v2026.12.15.05';
     document.querySelectorAll('.app-version-text').forEach(el => {
       el.textContent = versionStr;
     });
@@ -3301,11 +3301,11 @@ class YoidoreAdminApp {
       tbody.innerHTML = sortedTiers.map(t => {
         const isGoods = t.reward_type === 'goods';
         const typeBadge = isGoods
-          ? '<span class="badge" style="background:#fef3c7; color:#b45309; border:1px solid #fde68a;"><i class="fa-solid fa-gift"></i> グッズ引換型</span>'
-          : '<span class="badge" style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd;"><i class="fa-solid fa-ticket"></i> クーポン型</span>';
+          ? '<span class="badge" style="background:#fef3c7; color:#b45309; border:1px solid #fde68a; white-space:nowrap;"><i class="fa-solid fa-gift"></i> グッズ引換型</span>'
+          : '<span class="badge" style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; white-space:nowrap;"><i class="fa-solid fa-ticket"></i> クーポン型</span>';
 
         const heroTitleBadge = t.hero_title ? `
-          <span class="hero-title-badge-preview" style="background: ${this.escapeHtml(t.badge_color || '#facc15')}; color: #000; border: 1px solid rgba(0,0,0,0.15); font-size: 11px; padding: 2px 8px; border-radius: 12px; font-weight: bold; display: inline-block;">
+          <span class="hero-title-badge-preview" style="background: ${this.escapeHtml(t.badge_color || '#facc15')}; color: #000; border: 1px solid rgba(0,0,0,0.15); font-size: 11px; padding: 2px 8px; border-radius: 12px; font-weight: bold; display: inline-block; white-space: nowrap;">
             🎖️ ${this.escapeHtml(t.hero_title)}
           </span>
         ` : '<span class="text-muted" style="font-size: 12px;">-</span>';
@@ -3318,24 +3318,24 @@ class YoidoreAdminApp {
           
           let stockBadge = '';
           if (t.is_stock_out) {
-            stockBadge = `<span class="badge" style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171; font-weight:bold; margin-top:3px; display:inline-block;">⛔ 配布終了 (手動停止中)</span>`;
+            stockBadge = `<span class="badge" style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171; font-weight:bold; margin-top:3px; display:inline-block; white-space:nowrap;">⛔ 配布終了 (手動停止中)</span>`;
           } else if (stockLimit !== null) {
             const remaining = Math.max(0, stockLimit - usedCount);
             if (remaining === 0) {
-              stockBadge = `<span class="badge" style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171; font-weight:bold; margin-top:3px; display:inline-block;">⛔ 配布終了 (先着${stockLimit}名上限到達)</span>`;
+              stockBadge = `<span class="badge" style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171; font-weight:bold; margin-top:3px; display:inline-block; white-space:nowrap;">⛔ 配布終了 (先着${stockLimit}名上限到達)</span>`;
             } else {
-              stockBadge = `<span class="badge" style="background:#ecfdf5; color:#047857; border:1px solid #6ee7b7; margin-top:3px; display:inline-block;">先着${stockLimit}名 (引換済: ${usedCount} / 残: <strong>${remaining}</strong>)</span>`;
+              stockBadge = `<span class="badge" style="background:#ecfdf5; color:#047857; border:1px solid #6ee7b7; margin-top:3px; display:inline-block; white-space:nowrap;">先着${stockLimit}名 (引換済: ${usedCount} / 残: <strong>${remaining}</strong>)</span>`;
             }
           }
 
           rewardContent = `
             <div>
-              <strong style="color:#0f172a;">🎁 ${this.escapeHtml(t.goods_name || 'オリジナルグッズ')}</strong>
+              <strong style="color:#0f172a; white-space:nowrap;">🎁 ${this.escapeHtml(t.goods_name || 'オリジナルグッズ')}</strong>
               ${stockBadge ? `<div>${stockBadge}</div>` : ''}
             </div>
           `;
         } else {
-          rewardContent = `お好きな酒場 <strong style="color:#0284c7;">${t.selectable_count ?? '-'}</strong> 枠分`;
+          rewardContent = `<span style="white-space:nowrap;">お好きな酒場 <strong style="color:#0284c7;">${t.selectable_count ?? '-'}</strong> 枠分</span>`;
         }
 
         let notesHtml = '';
@@ -3352,22 +3352,24 @@ class YoidoreAdminApp {
 
         const isAll = Boolean(t.is_all_stores || /全店|全軒|全件/.test(t.title || ''));
         const visitsBadge = isAll
-          ? `<span class="badge" style="background:#fef3c7; color:#b45309; font-weight:bold; font-size:0.85rem; border:1px solid #fde68a;">
+          ? `<span class="badge" style="background:#fef3c7; color:#b45309; font-weight:bold; font-size:0.85rem; border:1px solid #fde68a; white-space:nowrap;">
               <i class="fa-solid fa-crown text-gold"></i> <strong>${t.required_visits || '-'}店舗 (全店制覇)</strong>
             </span>`
-          : `<span class="badge" style="background:#f1f5f9; color:#0f172a; font-weight:bold; font-size:0.85rem;">
+          : `<span class="badge" style="background:#f1f5f9; color:#0f172a; font-weight:bold; font-size:0.85rem; white-space:nowrap;">
               <i class="fa-solid fa-beer-mug-empty text-gold"></i> <strong>${t.required_visits}</strong> 軒
             </span>`;
 
         return `
           <tr>
-            <td>${visitsBadge}</td>
-            <td>${typeBadge}</td>
+            <td style="white-space: nowrap;">${visitsBadge}</td>
+            <td style="white-space: nowrap;">${typeBadge}</td>
             <td><strong style="color:#0f172a; font-size:0.95rem;">${this.escapeHtml(t.title)}</strong></td>
-            <td>${heroTitleBadge}</td>
-            <td>${rewardContent}</td>
-            <td>${notesHtml}</td>
-            <td style="text-align: center;">
+            <td style="white-space: nowrap;">${heroTitleBadge}</td>
+            <td style="white-space: nowrap;">${rewardContent}</td>
+            <td style="width: 220px; max-width: 240px; word-break: break-word; line-height: 1.45;">
+              <div style="max-width: 220px; word-break: break-word; white-space: normal;">${notesHtml}</div>
+            </td>
+            <td style="text-align: center; white-space: nowrap;">
               <button class="btn btn-sm btn-secondary" onclick="window.adminApp.openTierModal('edit', ${t.id})" title="編集">
                 <i class="fa-solid fa-pen"></i> 編集
               </button>

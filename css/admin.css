@@ -832,6 +832,16 @@ body {
   font-weight: 600;
 }
 
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
 .tag-area { background: #e0f2fe; color: #0369a1; }
 .tag-category { background: #fef3c7; color: #92400e; }
 .tag-active { background: #dcfce7; color: #15803d; }
@@ -1437,6 +1447,7 @@ body {
   font-size: 0.8rem;
   font-weight: bold;
   color: #000;
+  white-space: nowrap;
 }
 
 /* --------------------------------------------------------------------------
